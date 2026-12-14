@@ -5,54 +5,52 @@ using System.Text;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using KamiToolKit.UI.Nodes.Components;
 using NativeMeters.Localization;
+using NativeMeters.Nodes.Configuration;
 
 namespace NativeMeters.Nodes.Input;
 
-public sealed class LabeledTextFlagsInputNode : LabeledControlRowNode<TextButtonNode>
+internal sealed class LabeledTextFlagsInputNode : ConfigurationRowNode
 {
-    private TextFlags value;
+    private TextButtonNode button = null!;
 
-    public LabeledTextFlagsInputNode() : base(new TextButtonNode())
+    internal static LabeledTextFlagsInputNode Build(string key, Action<TextFlags> changed,
+        float labelWidth = ConfigurationLayout.StandardLabelWidth, float maxWidth = 360)
     {
-        MaximumControlWidth = 360.0f;
-        ControlNode.LabelNode.TextFlags = TextFlags.Ellipsis;
-        ControlNode.OnClick = () =>
+        var builder = Create<LabeledTextFlagsInputNode>(Loc.Get(key), maxWidth, labelWidth);
+        var row = builder.Build();
+        builder.TextButton(string.Empty, () =>
         {
-            if (!IsEnabled)
-                return;
-
-            System.TextFlagsPickerAddon.OpenFor(Value, updatedValue =>
+            if (!row.IsEnabled) return;
+            System.TextFlagsPickerAddon.OpenFor(row.Value, value =>
             {
-                if (IsDisposed) return;
-                Value = updatedValue;
-                OnValueChanged?.Invoke(updatedValue);
+                if (row.IsDisposed) return;
+                row.Value = value;
+                changed(value);
             });
-        };
+        }, out row.button);
+        row.button.LabelNode.TextFlags = TextFlags.Ellipsis;
+        return row;
     }
 
-    public TextFlags Value
+    internal TextFlags Value
     {
-        get => value;
+        get;
         set
         {
-            this.value = value;
-            ControlNode.String = TextFlagOptions.GetSummary(value);
+            field = value;
+            button.String = TextFlagOptions.GetSummary(value);
         }
     }
 
-    public bool IsEnabled
+    internal bool IsEnabled
     {
-        get => ControlNode.IsEnabled;
+        get => button.IsEnabled;
         set
         {
-            ControlNode.IsEnabled = value;
-            var alpha = value ? 1.0f : 0.45f;
-            Alpha = alpha;
-            ControlNode.Alpha = alpha;
+            button.IsEnabled = value;
+            Alpha = value ? 1 : 0.45f;
         }
     }
-
-    public Action<TextFlags>? OnValueChanged { get; set; }
 }
 
 internal static class TextFlagOptions

@@ -5,7 +5,6 @@ using FFXIVClientStructs.FFXIV.Component.GUI;
 using KamiToolKit.UI.Nodes;
 using KamiToolKit.UI.Nodes.Components;
 using NativeMeters.Configuration;
-using NativeMeters.Data.Stats;
 using NativeMeters.Nodes.Color;
 using NativeMeters.Nodes.Input;
 using NativeMeters.Localization;
@@ -14,12 +13,12 @@ namespace NativeMeters.Nodes.Configuration.Meter.Sections;
 
 public sealed class MeterDisplaySection : MeterConfigSection
 {
-    private readonly LabeledEnumDropdownNode<MeterLayout> layoutDropdown;
-    private readonly LabeledDropdownNode statDropdown;
+    private readonly DropdownRow<MeterLayout> layoutDropdown;
+    private readonly DropdownRow<string> statDropdown;
     private readonly NumericInputNode maxRowsInput;
     private readonly NumericInputNode scaleInput;
     private readonly CheckboxNode backgroundCheckbox;
-    private readonly LabeledEnumDropdownNode<MeterBackgroundStyle> backgroundStyleDropdown;
+    private readonly DropdownRow<MeterBackgroundStyle> backgroundStyleDropdown;
     private readonly ColorInputRow backgroundColorInput;
     private readonly CheckboxNode headerToggle;
     private readonly NumericInputNode headerHeightInput;
@@ -33,7 +32,7 @@ public sealed class MeterDisplaySection : MeterConfigSection
     private readonly CheckboxNode showPinSelfToggle;
     private readonly CheckboxNode keepSelfVisibleToggle;
     private readonly CheckboxNode selfHighlightToggle;
-    private readonly LabeledEnumDropdownNode<SelfTextOverrideMode> selfTextTargetDropdown;
+    private readonly DropdownRow<SelfTextOverrideMode> selfTextTargetDropdown;
     private readonly CheckboxNode selfTextColorToggle;
     private readonly ColorInputRow selfTextColorInput;
     private readonly CheckboxNode selfTextOutlineColorToggle;
@@ -42,7 +41,7 @@ public sealed class MeterDisplaySection : MeterConfigSection
     private readonly ColorInputRow selfBarColorInput;
     private readonly CheckboxNode selfTextStyleToggle;
     private readonly NumericInputNode selfTextFontSizeInput;
-    private readonly LabeledEnumDropdownNode<FontType> selfTextFontTypeDropdown;
+    private readonly DropdownRow<FontType> selfTextFontTypeDropdown;
     private readonly LabeledTextFlagsInputNode selfTextFlagsInput;
     private readonly LabelTextNode rowHeightLabel = new();
     private readonly LabelTextNode rowSpacingLabel = new();
@@ -57,34 +56,19 @@ public sealed class MeterDisplaySection : MeterConfigSection
     {
         Settings.EnsureInitialized();
         var list = Content.Build();
-        layoutDropdown = new LabeledEnumDropdownNode<MeterLayout>
+        layoutDropdown = DropdownRow.ForEnum<MeterLayout>("MeterLayout", value =>
         {
-            ShowStepButtons = true,
-            Height = ConfigurationLayout.ControlHeight,
-            LabelText = Loc.Get("MeterLayout"),
-            Options = Enum.GetValues<MeterLayout>().ToList(),
-            OnOptionSelected = value =>
-            {
-                if (Settings.Layout == value) return;
-                Settings.Layout = value;
-                ApplyDisplayDependencyState();
-                onLayoutChanged();
-                System.OverlayManager.Setup();
-            },
-        };
-        statDropdown = new LabeledDropdownNode
+            if (Settings.Layout == value) return;
+            Settings.Layout = value;
+            ApplyDisplayDependencyState();
+            onLayoutChanged();
+            System.OverlayManager.Setup();
+        });
+        statDropdown = DropdownRow.Stat("MeterSortBy", value =>
         {
-            ShowStepButtons = true,
-            Height = ConfigurationLayout.ControlHeight,
-            LabelText = Loc.Get("MeterSortBy"),
-            GetOptionLabel = Loc.StatLabel,
-            Options = StatSelector.GetAvailableStatSelectors(),
-            OnOptionSelected = value =>
-            {
-                Settings.StatToTrack = value;
-                onLabelChanged?.Invoke(Settings);
-            },
-        };
+            Settings.StatToTrack = value;
+            onLabelChanged?.Invoke(Settings);
+        });
 
         Content.AddNode(layoutDropdown).AddNode(statDropdown);
         maxRowsInput = Number("MeterMaxCombatants", Settings.MaxCombatants, 1, 40,
@@ -109,21 +93,13 @@ public sealed class MeterDisplaySection : MeterConfigSection
         list.AddTab(1);
         backgroundColorInput = ColorRow("MeterBackgroundColor", Settings.WindowColor, new MeterSettings().WindowColor,
             value => Settings.WindowColor = value);
-        backgroundStyleDropdown = new LabeledEnumDropdownNode<MeterBackgroundStyle>
+        backgroundStyleDropdown = DropdownRow.ForEnum<MeterBackgroundStyle>("MeterBackgroundStyle", value =>
         {
-            ShowStepButtons = true,
-            LabelWidth = ConfigurationLayout.StandardLabelWidth - TabSize,
-            Height = ConfigurationLayout.ControlHeight,
-            LabelText = Loc.Get("MeterBackgroundStyle"),
-            Options = Enum.GetValues<MeterBackgroundStyle>().ToList(),
-            OnOptionSelected = value =>
-            {
-                Settings.BackgroundStyle = value;
-                if (value == MeterBackgroundStyle.Tooltip) return;
-                Settings.WindowColor = Settings.WindowColor with { W = 1.0f };
-                backgroundColorInput.CurrentColor = Settings.WindowColor;
-            },
-        };
+            Settings.BackgroundStyle = value;
+            if (value == MeterBackgroundStyle.Tooltip) return;
+            Settings.WindowColor = Settings.WindowColor with { W = 1.0f };
+            backgroundColorInput.CurrentColor = Settings.WindowColor;
+        }, labelWidth: ConfigurationLayout.StandardLabelWidth - TabSize);
         Content.AddNode(backgroundStyleDropdown).AddNode(backgroundColorInput);
         list.SubtractTab(1);
 
@@ -166,14 +142,9 @@ public sealed class MeterDisplaySection : MeterConfigSection
             }, out selfHighlightToggle, node => node.TextTooltip = Loc.Get("MeterHighlightSelfTooltip"));
 
         list.AddTab(1);
-        selfTextTargetDropdown = new LabeledEnumDropdownNode<SelfTextOverrideMode>
-        {
-            LabelWidth = ConfigurationLayout.StandardLabelWidth - TabSize,
-            Height = ConfigurationLayout.ControlHeight,
-            LabelText = Loc.Get("MeterSelfTextTarget"),
-            Options = Enum.GetValues<SelfTextOverrideMode>().ToList(),
-            OnOptionSelected = value => SelfRowOverride.TextColorMode = value,
-        };
+        selfTextTargetDropdown = DropdownRow.ForEnum<SelfTextOverrideMode>("MeterSelfTextTarget",
+            value => SelfRowOverride.TextColorMode = value,
+            labelWidth: ConfigurationLayout.StandardLabelWidth - TabSize, arrows: false);
         Content.AddNode(selfTextTargetDropdown);
 
         var defaults = new SelfRowOverrideSettings();
@@ -200,22 +171,11 @@ public sealed class MeterDisplaySection : MeterConfigSection
         list.AddTab(1);
         selfTextFontSizeInput = Number("MeterSelfTextSize", (int)SelfRowOverride.TextFontSize, 6, 72,
             value => SelfRowOverride.TextFontSize = (uint)value);
-        selfTextFontTypeDropdown = new LabeledEnumDropdownNode<FontType>
-        {
-            ShowStepButtons = true,
-            LabelWidth = ConfigurationLayout.StandardLabelWidth - 2 * TabSize,
-            Height = ConfigurationLayout.ControlHeight,
-            LabelText = Loc.Get("MeterSelfTextFont"),
-            Options = Enum.GetValues<FontType>().ToList(),
-            OnOptionSelected = value => SelfRowOverride.TextFontType = value,
-        };
-        selfTextFlagsInput = new LabeledTextFlagsInputNode
-        {
-            LabelWidth = ConfigurationLayout.StandardLabelWidth - 2 * TabSize,
-            Height = ConfigurationLayout.ControlHeight,
-            LabelText = Loc.Get("MeterSelfTextStyle"),
-            OnValueChanged = value => SelfRowOverride.TextFlags = value,
-        };
+        selfTextFontTypeDropdown = DropdownRow.ForEnum<FontType>("MeterSelfTextFont",
+            value => SelfRowOverride.TextFontType = value,
+            labelWidth: ConfigurationLayout.StandardLabelWidth - 2 * TabSize);
+        selfTextFlagsInput = LabeledTextFlagsInputNode.Build("MeterSelfTextStyle",
+            value => SelfRowOverride.TextFlags = value, ConfigurationLayout.StandardLabelWidth - 2 * TabSize);
         Content.AddNode(selfTextFontTypeDropdown).AddNode(selfTextFlagsInput);
         list.SubtractTab(2);
 

@@ -89,12 +89,11 @@ public sealed class TextFlagsPickerAddon : NativeAddon
 
     private void BuildFooter(NodeBuilder row)
     {
-        row.Spacer((ContentSize.X - ButtonWidth * 2 - ButtonSpacing) / 2)
-            .TextButton(Loc.Get("PickerClear"), Clear, out var clear)
+        row.AddNode(new HorizontalListNode())
+            .TextButton(Loc.Get("PickerClear"), Clear, button => button.Width = ButtonWidth)
             .Spacer(ButtonSpacing)
-            .TextButton(Loc.Get("CommonClose"), Close, out var close);
-        clear.Width = close.Width = ButtonWidth;
-        row.Build().UpdateLayout();
+            .TextButton(Loc.Get("CommonClose"), Close, button => button.Width = ButtonWidth)
+            .AddNode(new HorizontalListNode());
     }
 
     private void SetFlag(TextFlags flag, bool isChecked)

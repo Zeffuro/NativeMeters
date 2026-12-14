@@ -111,12 +111,13 @@ public class AddonConfigurationWindow : NativeAddon
         layout.Position = new Vector2(ContentStartPosition.X, headerY);
         layout.Size = ContentSize + new Vector2(0, headerHeight);
         window.HorizontalList(row => row
-                .Spacer(Size.X - ContentStartPosition.X - 150)
+                .Spacer(30)
                 .TextButton(Loc.Get("GeneralPreview"), preview.TogglePreview, button => button.Width = 108),
                 row =>
                 {
                     row.FitHeight = false;
                     row.Height = headerHeight;
+                    row.Alignment = HorizontalListAnchor.Right;
                 })
             .AddNode(tabs);
         layout.AttachNode(this);
@@ -158,7 +159,6 @@ public class AddonConfigurationWindow : NativeAddon
 
     private void ChangeLanguage(string? language)
     {
-        // The dropdown still uses its native nodes after invoking this callback.
         _ = Service.Framework.RunOnTick(() =>
         {
             if (!CanReopen() || Loc.LanguageOverride == language) return;

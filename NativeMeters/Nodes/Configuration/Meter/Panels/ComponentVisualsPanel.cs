@@ -8,6 +8,7 @@ using KamiToolKit.UI.Nodes;
 using KamiToolKit.UI.Nodes.Components;
 using NativeMeters.Configuration;
 using NativeMeters.Localization;
+using NativeMeters.Nodes.Input;
 
 namespace NativeMeters.Nodes.Configuration.Meter.Panels;
 
@@ -17,10 +18,10 @@ public sealed class ComponentVisualsPanel : IndentedListNode
 
     private ComponentSettings? settings;
     private CategoryTextNode heading = null!;
-    private ComponentEnumDropdownRowNode<ColorMode> colorMode = null!;
-    private ComponentEnumDropdownRowNode<ProgressBarType> barType = null!;
-    private ComponentEnumDropdownRowNode<ProgressBarSizing> barSizing = null!;
-    private ComponentEnumDropdownRowNode<ProgressBarColorTreatment> barTint = null!;
+    private DropdownRow<ColorMode> colorMode = null!;
+    private DropdownRow<ProgressBarType> barType = null!;
+    private DropdownRow<ProgressBarSizing> barSizing = null!;
+    private DropdownRow<ProgressBarColorTreatment> barTint = null!;
     private CheckboxNode fillRightToLeft = null!;
     private CheckboxNode background = null!;
     private ComponentColorInputRowNode textColor = null!;
@@ -35,50 +36,30 @@ public sealed class ComponentVisualsPanel : IndentedListNode
         var panel = builder.Build();
         panel.ItemSpacing = 2;
 
-        panel.colorMode = new ComponentEnumDropdownRowNode<ColorMode>
+        panel.colorMode = DropdownRow.Component<ColorMode>("ComponentColoring", value =>
         {
-            LabelText = Loc.Get("ComponentColoring"),
-            Options = [.. Enum.GetValues<ColorMode>()],
-            OnOptionSelected = value =>
-            {
-                panel.settings?.ColorMode = value;
-                changed();
-            },
-        };
-        panel.barType = new ComponentEnumDropdownRowNode<ProgressBarType>
+            panel.settings?.ColorMode = value;
+            changed();
+        });
+        panel.barType = DropdownRow.Component<ProgressBarType>("ComponentBarType", value =>
         {
-            LabelText = Loc.Get("ComponentBarType"),
-            Options = ProgressBarTypeOptions.Ordered(),
-            OnOptionSelected = value =>
-            {
-                if (panel.settings is not { } current || current.ProgressBarType == value) return;
-                var hadSizing = ProgressBarTypeOptions.SupportsPreservingEnds(current.ProgressBarType);
-                current.ProgressBarType = value;
-                if (hadSizing != ProgressBarTypeOptions.SupportsPreservingEnds(value)) layoutChanged();
-                changed();
-            },
-        };
-        panel.barSizing = new ComponentEnumDropdownRowNode<ProgressBarSizing>
+            if (panel.settings is not { } current || current.ProgressBarType == value) return;
+            var hadSizing = ProgressBarTypeOptions.SupportsPreservingEnds(current.ProgressBarType);
+            current.ProgressBarType = value;
+            if (hadSizing != ProgressBarTypeOptions.SupportsPreservingEnds(value)) layoutChanged();
+            changed();
+        }, ProgressBarTypeOptions.Ordered());
+        panel.barSizing = DropdownRow.Component<ProgressBarSizing>("ComponentBarSizing", value =>
         {
-            LabelText = Loc.Get("ComponentBarSizing"),
-            Options = [.. Enum.GetValues<ProgressBarSizing>()],
-            OnOptionSelected = value =>
-            {
-                if (panel.settings is not { } current || current.ProgressBarSizing == value) return;
-                current.ProgressBarSizing = value;
-                changed();
-            },
-        };
-        panel.barTint = new ComponentEnumDropdownRowNode<ProgressBarColorTreatment>
+            if (panel.settings is not { } current || current.ProgressBarSizing == value) return;
+            current.ProgressBarSizing = value;
+            changed();
+        });
+        panel.barTint = DropdownRow.Component<ProgressBarColorTreatment>("ComponentBarTint", value =>
         {
-            LabelText = Loc.Get("ComponentBarTint"),
-            Options = [.. Enum.GetValues<ProgressBarColorTreatment>()],
-            OnOptionSelected = value =>
-            {
-                panel.settings?.ProgressBarColorTreatment = value;
-                changed();
-            },
-        };
+            panel.settings?.ProgressBarColorTreatment = value;
+            changed();
+        });
 
         var defaults = new ComponentSettings();
         panel.textColor = ColorRow("ComponentStaticColor", defaults.TextColor,
@@ -118,23 +99,12 @@ public sealed class ComponentVisualsPanel : IndentedListNode
 
         ComponentColorInputRowNode ColorRow(string key, Vector4 initial, Action<ComponentSettings, Vector4> set)
         {
-            void Apply(Vector4 value)
+            return ComponentColorInputRowNode.Build(key, initial, value =>
             {
                 if (panel.settings == null) return;
                 set(panel.settings, value);
                 changed();
-            }
-
-            return new ComponentColorInputRowNode
-            {
-                Label = Loc.Get(key),
-                Height = ConfigurationLayout.ControlHeight,
-                DefaultColor = initial,
-                CurrentColor = initial,
-                OnColorConfirmed = Apply,
-                OnColorPreviewed = Apply,
-                OnColorCanceled = Apply,
-            };
+            });
         }
     }
 
@@ -164,7 +134,7 @@ public sealed class ComponentVisualsPanel : IndentedListNode
             or MeterComponentType.Background))
             return;
 
-        textColor.Label = Loc.Get(component.Type == MeterComponentType.Background
+        textColor.Label.String = Loc.Get(component.Type == MeterComponentType.Background
             ? "ComponentPlateColor" : "ComponentStaticColor");
         colorMode.SelectedOption = component.ColorMode;
         textColor.CurrentColor = component.TextColor;

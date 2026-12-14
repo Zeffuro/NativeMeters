@@ -26,7 +26,7 @@ public class AddonDetailedBreakdownWindow : NativeAddon
     private const float ControlHeight = 24;
     private const float EncounterButtonWidth = 70;
     private const float SortDropdownWidth = 126;
-    private const float LockButtonSize = 22;
+    private const float LockButtonWidth = 22;
 
     private TabBarNode tabBarNode = null!;
     private EncounterSummaryBarNode summaryBar = null!;
@@ -36,7 +36,7 @@ public class AddonDetailedBreakdownWindow : NativeAddon
     private TextButtonNode prevButton = null!;
     private TextButtonNode nextButton = null!;
     private TextNode encounterLabelNode = null!;
-    private PadlockButtonNode orderLockButton = null!;
+    private TextureButtonNode orderLockButton = null!;
 
     private BreakdownTab currentTab = BreakdownTab.Damage;
     private BreakdownSortMode sortMode = BreakdownSortMode.Output;
@@ -80,22 +80,12 @@ public class AddonDetailedBreakdownWindow : NativeAddon
         damageLabel = Loc.Get("BreakdownDamage");
         healingLabel = Loc.Get("BreakdownHealing");
 
-        var builder = new NodeBuilder<VerticalListNode>();
-        var content = builder.Build();
-        content.Size = ContentSize;
-        content.Position = ContentStartPosition;
         summaryBar = EncounterSummaryBarNode.Build();
         tableLayout = new BreakdownTableLayout();
         tableHeader = new BreakdownTableHeaderNode(tableLayout);
-        orderLockButton = new PadlockButtonNode
-        {
-            Size = new Vector2(LockButtonSize, ControlHeight),
-            IsLocked = isOrderLocked,
-            TextTooltip = Loc.Get("BreakdownLockOrder"),
-            OnClick = OnOrderLockClicked,
-        };
 
-        builder.HorizontalList(BuildEncounterRow, row => row.Height = ControlHeight)
+        var content = NativeUiBuilder.Create(ContentSize, ContentStartPosition, builder => builder
+            .HorizontalList(BuildEncounterRow, row => row.Height = ControlHeight)
             .Spacer(4)
             .TabBar((TabBarBuilder tabs) => tabs
                 .AddTab(damageLabel, () => SwitchTab(BreakdownTab.Damage))
@@ -121,7 +111,7 @@ public class AddonDetailedBreakdownWindow : NativeAddon
             {
                 area.LayoutFill = LayoutFill.Vertical;
                 area.ContentNode.StretchWidth = false;
-            });
+            }));
 
         scrollingContent.ScrollBarNode.OnScrollChanged = _ => QueueCollisionRefresh();
         if (currentTab == BreakdownTab.Healing) tabBarNode.SelectTab(healingLabel);
@@ -135,9 +125,9 @@ public class AddonDetailedBreakdownWindow : NativeAddon
 
     private void BuildEncounterRow(NodeBuilder row)
     {
+        row.Build().ItemSpacing = 4;
         row.TextButton(Loc.Get("BreakdownPrevious"), () => NavigateEncounter(-1), out prevButton,
-                button => button.Size = new Vector2(EncounterButtonWidth, ControlHeight))
-            .Spacer(4)
+                button => button.Width = EncounterButtonWidth)
             .Text(Loc.Get("BreakdownLive"), out encounterLabelNode, label =>
             {
                 label.FontSize = 14;
@@ -145,10 +135,12 @@ public class AddonDetailedBreakdownWindow : NativeAddon
                 label.AlignmentType = AlignmentType.Center;
                 label.LayoutFill = LayoutFill.Horizontal;
             })
-            .Spacer(4)
             .TextButton(Loc.Get("BreakdownNext"), () => NavigateEncounter(1), out nextButton,
-                button => button.Size = new Vector2(EncounterButtonWidth, ControlHeight));
+                button => button.Width = EncounterButtonWidth);
     }
+
+    // Padlock artwork and scaling from Kami's VanillaPlus LockChatButton.
+    private Vector2 OrderLockCoordinates => new(isOrderLocked ? 88 : 48, 0);
 
     private void BuildSortRow(NodeBuilder row)
     {
@@ -156,11 +148,19 @@ public class AddonDetailedBreakdownWindow : NativeAddon
         row.Combo(modes, sortMode, SelectSortMode, value => Loc.EnumLabel(value), dropdown =>
             {
                 dropdown.LayoutFill = LayoutFill.Disabled;
-                dropdown.Size = new Vector2(SortDropdownWidth, ControlHeight);
+                dropdown.Width = SortDropdownWidth;
                 dropdown.MaxListOptions = 4;
             })
             .Spacer(4)
-            .AddNode(orderLockButton);
+            .TextureButton("ui/uld/ActionBar.tex", OrderLockCoordinates, new Vector2(20, 24),
+                OnOrderLockClicked, out orderLockButton, button =>
+                {
+                    button.Size = new Vector2(LockButtonWidth, ControlHeight);
+                    button.TextTooltip = Loc.Get("BreakdownLockOrder");
+                });
+
+        orderLockButton.ImageNode.Scale = new Vector2(0.9f);
+        orderLockButton.ImageNode.Origin = orderLockButton.Size / 2;
     }
 
     private void SelectSortMode(BreakdownSortMode selected)
@@ -311,17 +311,15 @@ public class AddonDetailedBreakdownWindow : NativeAddon
 
     private void OnOrderLockClicked()
     {
-        SetOrderLock(orderLockButton.IsLocked);
+        SetOrderLock(!isOrderLocked);
         needsRefresh = true;
     }
 
     private void SetOrderLock(bool locked)
     {
+        if (orderLockButton == null || isOrderLocked == locked) return;
         isOrderLocked = locked;
-        if (orderLockButton != null)
-        {
-            orderLockButton.IsLocked = locked;
-        }
+        orderLockButton.TextureCoordinates = OrderLockCoordinates;
 
         lockedCombatantOrder.Clear();
         if (locked)
@@ -371,9 +369,7 @@ public class AddonDetailedBreakdownWindow : NativeAddon
             {
                 Combatant = combatant,
                 SortedIndex = sortedIndex,
-                LockedIndex = lockedIndex.TryGetValue(BreakdownPlayerSectionNode.GetCombatantKey(combatant), out var index)
-                    ? index
-                    : int.MaxValue,
+                LockedIndex = lockedIndex.GetValueOrDefault(BreakdownPlayerSectionNode.GetCombatantKey(combatant), int.MaxValue),
             })
             .OrderBy(entry => entry.LockedIndex)
             .ThenBy(entry => entry.SortedIndex)

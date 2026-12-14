@@ -10,8 +10,8 @@ using KamiToolKit.UI.Nodes;
 using KamiToolKit.UI.Nodes.Components;
 using KamiToolKit.UI.Nodes.Layout;
 using NativeMeters.Configuration;
-using NativeMeters.Data.Stats;
 using NativeMeters.Localization;
+using NativeMeters.Nodes.Input;
 using NativeMeters.Models;
 using NativeMeters.Nodes.Configuration.Meter.Search;
 using NativeMeters.Services;
@@ -27,8 +27,8 @@ public sealed class ComponentBasicsPanel : VerticalListNode
     private TextInputNode name = null!;
     private ConfigurationRowNode sourceRow = null!;
     private TextInputNode source = null!;
-    private ComponentStringDropdownRowNode barStat = null!;
-    private ComponentEnumDropdownRowNode<JobIconType> jobIconType = null!;
+    private DropdownRow<string> barStat = null!;
+    private DropdownRow<JobIconType> jobIconType = null!;
     private ConfigurationRowNode actionRow = null!;
     private DropDownNode<MeterButtonAction> buttonAction = null!;
     private ConfigurationRowNode assetRow = null!;
@@ -83,27 +83,16 @@ public sealed class ComponentBasicsPanel : VerticalListNode
         help.Y = browse.Y = (ConfigurationLayout.TextInputHeight - help.Height) / 2;
         panel.sourceRow = format.Build();
 
-        panel.barStat = new ComponentStringDropdownRowNode
+        panel.barStat = DropdownRow.Stat("ComponentFillStat", value =>
         {
-            LabelText = Loc.Get("ComponentFillStat"),
-            GetOptionLabel = Loc.StatLabel,
-            Options = StatSelector.GetAvailableStatSelectors(),
-            OnOptionSelected = value =>
-            {
-                panel.settings?.DataSource = value;
-                changed();
-            },
-        };
-        panel.jobIconType = new ComponentEnumDropdownRowNode<JobIconType>
+            panel.settings?.DataSource = value;
+            changed();
+        }, ConfigurationLayout.ComponentLabelWidth, float.PositiveInfinity);
+        panel.jobIconType = DropdownRow.Component<JobIconType>("ComponentIconStyle", value =>
         {
-            LabelText = Loc.Get("ComponentIconStyle"),
-            Options = [.. Enum.GetValues<JobIconType>()],
-            OnOptionSelected = value =>
-            {
-                panel.settings?.JobIconType = value;
-                changed();
-            },
-        };
+            panel.settings?.JobIconType = value;
+            changed();
+        });
 
         var action = Row("ComponentButtonAction");
         action.Combo<MeterButtonAction>([.. Enum.GetValues<MeterButtonAction>()], value =>

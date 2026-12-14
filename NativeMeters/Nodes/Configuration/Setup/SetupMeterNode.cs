@@ -72,14 +72,10 @@ internal sealed class SetupMeterNode : IndentedListNode
 
     public static SetupMeterNode Build(float width, float contentHeight, SetupSampleFight sample, Action changed)
     {
-        var builder = new NodeBuilder<SetupMeterNode>();
+        var builder = PageBuilder<SetupMeterNode>(width, 1);
         var editor = builder.Build();
         editor.changed = changed;
         editor.contentHeight = contentHeight;
-        editor.Width = width;
-        editor.ItemSpacing = Spacing;
-        editor.TabSize = Indent;
-        editor.TabStep = 1;
 
         var controlsWidth = width - Indent - Spacing;
         editor.form = Page(controlsWidth);
@@ -116,11 +112,11 @@ internal sealed class SetupMeterNode : IndentedListNode
         var controls = Page(controlsWidth);
         controls.AddNode([
             presetChoice,
-            Pair(controlsWidth, Override(Loc.Get("SetupBarStyle"), barStyles, value => presetBar = value), presetType),
-            Pair(controlsWidth, presetColor, barColor),
-            Pair(controlsWidth, presetTint, fill),
-            Pair(controlsWidth, StatOverride(Loc.Get("SetupSortBy"), value => presetSort = value), presetBarSizingChoice),
-            Pair(controlsWidth, Override<bool>(Loc.Get("SetupBackground"), [(true, Loc.Get("SetupOn")), (false, Loc.Get("SetupOff"))], value => presetBackground = value),
+            Pair(Override(Loc.Get("SetupBarStyle"), barStyles, value => presetBar = value), presetType),
+            Pair(presetColor, barColor),
+            Pair(presetTint, fill),
+            Pair(StatOverride(Loc.Get("SetupSortBy"), value => presetSort = value), presetBarSizingChoice),
+            Pair(Override<bool>(Loc.Get("SetupBackground"), [(true, Loc.Get("SetupOn")), (false, Loc.Get("SetupOff"))], value => presetBackground = value),
                 presetIconChoice),
         ]);
         return controls;
@@ -139,9 +135,25 @@ internal sealed class SetupMeterNode : IndentedListNode
         customBarSizingChoice = Choice(Loc.Get("SetupBarSizing"), barSizes, custom.BarSizing, value => custom.BarSizing = value);
         var checks = new NodeBuilder<HorizontalListNode>();
         var extras = checks.Build();
-        var checkWidth = MathF.Floor((PairFieldWidth(width) - ColumnGap) / 2);
         extras.Height = CheckHeight;
         extras.ItemSpacing = ColumnGap;
+        appearance = Page(width);
+        appearance.AddNode([
+            Pair(Choice(Loc.Get("SetupPlayerLayout"), layouts, custom.Layout, value => custom.Layout = value), position),
+            Pair(Choice(Loc.Get("SetupBarStyle"), barStyles, custom.BarStyle, value =>
+            {
+                custom.BarStyle = value;
+                customType.IsEnabled = customTint.IsEnabled = barColor.IsEnabled = fill.IsEnabled = value != CustomMeterBarStyle.None;
+                position.IsEnabled = value == CustomMeterBarStyle.FullWidth;
+                changed();
+            }), customType),
+            Pair(customColor, barColor),
+            Pair(customTint, fill),
+            Pair(Choice(Loc.Get("SetupSortBy"), stats, custom.SortBy, value => custom.SortBy = value), customBarSizingChoice),
+            Pair(extras, customIconChoice),
+        ]);
+
+        var checkWidth = MathF.Floor((extras.Width - ColumnGap) / 2);
         checks.Checkbox(Loc.Get("SetupBackground"), custom.ShowBackground ?? true, value =>
             {
                 custom.ShowBackground = value;
@@ -153,27 +165,11 @@ internal sealed class SetupMeterNode : IndentedListNode
                 QueuePreview();
             }, out var footer, node => node.Width = checkWidth);
         footer.TextTooltip = Loc.Get("SetupFooterHelp");
-        appearance = Page(width);
-        appearance.AddNode([
-            Pair(width, Choice(Loc.Get("SetupPlayerLayout"), layouts, custom.Layout, value => custom.Layout = value), position),
-            Pair(width, Choice(Loc.Get("SetupBarStyle"), barStyles, custom.BarStyle, value =>
-            {
-                custom.BarStyle = value;
-                customType.IsEnabled = customTint.IsEnabled = barColor.IsEnabled = fill.IsEnabled = value != CustomMeterBarStyle.None;
-                position.IsEnabled = value == CustomMeterBarStyle.FullWidth;
-                changed();
-            }), customType),
-            Pair(width, customColor, barColor),
-            Pair(width, customTint, fill),
-            Pair(width, Choice(Loc.Get("SetupSortBy"), stats, custom.SortBy, value => custom.SortBy = value), customBarSizingChoice),
-            Pair(width, extras, customIconChoice),
-        ]);
+
         columns = BuildColumns(width);
         columns.IsVisible = false;
-        var builder = new NodeBuilder<IndentedListNode>();
+        var builder = PageBuilder<IndentedListNode>(width);
         var controls = builder.Build();
-        controls.Width = width;
-        controls.ItemSpacing = Spacing;
         controls.StretchWidth = false;
         builder.TabBar(tabs => tabs
                 .AddTab(Loc.Get("SetupAppearance"), () => ShowCustomSection(false))
@@ -197,10 +193,7 @@ internal sealed class SetupMeterNode : IndentedListNode
     {
         const int columnsPerRow = 3;
         var columnWidth = MathF.Floor((width - Spacing * columnsPerRow) / columnsPerRow);
-        var builder = new NodeBuilder<IndentedListNode>();
-        var controls = builder.Build();
-        controls.Width = width;
-        controls.ItemSpacing = Spacing;
+        var builder = PageBuilder<IndentedListNode>(width);
         foreach (var group in CustomMeterPresets.Columns.Chunk(columnsPerRow))
         {
             builder.HorizontalList(row =>
@@ -213,7 +206,7 @@ internal sealed class SetupMeterNode : IndentedListNode
             }, out var line, node => node.Height = CheckHeight);
             line.ItemSpacing = Spacing;
         }
-        return controls;
+        return builder.Build();
     }
 
     private void SetColumn(CustomMeterColumn column, bool enabled)
@@ -262,18 +255,12 @@ internal sealed class SetupMeterNode : IndentedListNode
         return choice;
     }
 
-    private static float PairFieldWidth(float width) => MathF.Floor((width - Spacing - ColumnGap) / 2);
-
-    private static HorizontalListNode Pair(float width, NodeBase first, NodeBase second)
+    private static HorizontalListNode Pair(NodeBase first, NodeBase second) => new()
     {
-        var builder = new NodeBuilder<HorizontalListNode>();
-        var pair = builder.Build();
-        pair.Width = width - Spacing;
-        pair.Height = ConfigurationLayout.ControlHeight;
-        pair.ItemSpacing = ColumnGap;
-        builder.AddNode(first).AddNode(second);
-        return pair;
-    }
+        Height = ConfigurationLayout.ControlHeight,
+        ItemSpacing = ColumnGap,
+        InitialNodes = [first, second],
+    };
 
     public void CollapseChoices()
     {

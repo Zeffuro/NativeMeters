@@ -40,7 +40,7 @@ public sealed class AddMeterDialogAddon : NativeAddon
 
         var footer = new NodeBuilder<HorizontalListNode>();
         footer.TextButton(Loc.Get("MeterCancel"), Close, out cancel, node => node.Width = ButtonWidth)
-            .Spacer(width - ButtonWidth * 2 - buttonGap - importWidth)
+            .AddNode(new HorizontalListNode())
             .TextButton(Loc.Get("MeterImportClipboard"), ImportFromClipboard, out import, node => node.Width = importWidth)
             .Spacer(buttonGap)
             .TextButton(Loc.Get("MeterAdd"), CreateFromEditor, out add, node => node.Width = ButtonWidth);

@@ -23,8 +23,6 @@ internal sealed class SetupWizardAddon : NativeAddon
 {
     private enum Step { Connection, Display, Meter, Options }
 
-    private const float HeadingHeight = 24;
-    private const float HeadingGap = 10;
     private const float FooterButtonGap = 8;
     private const int PageNavStart = 16;
     private const int PageNavSpacing = 48;
@@ -38,7 +36,6 @@ internal sealed class SetupWizardAddon : NativeAddon
     private Step current;
     private SetupConnectionNode connection = null!;
     private SetupMeterNode? meterEditor;
-    private CategoryTextNode heading = null!;
     private VerticalListNode body = null!;
     private HorizontalListNode footer = null!;
     private TextButtonNode back = null!, next = null!, cancel = null!;
@@ -55,7 +52,6 @@ internal sealed class SetupWizardAddon : NativeAddon
 
     protected override unsafe void OnSetup(AtkUnitBase* addon, Span<AtkValue> values)
     {
-        this.SetLocalizedTitle("WindowSetup");
         ResetDraft(System.Config);
         BuildWindow();
         ShowPage(Step.Connection);
@@ -82,11 +78,7 @@ internal sealed class SetupWizardAddon : NativeAddon
         var height = ContentSize.Y - DialogInset - FooterInset + ConfigurationLayout.ControlHeight;
         NativeUiBuilder.Create(new Vector2(width, height), start, builder =>
         {
-            builder.CategoryLabel(string.Empty, out heading, label => label.TextFlags = TextFlags.Ellipsis);
-            heading.HeightPadding = 0;
-            heading.Height = HeadingHeight;
-            builder.Spacer(HeadingGap)
-                .VerticalList(_ => { }, out body)
+            builder.VerticalList(_ => { }, out body)
                 .Spacer(FooterClearance)
                 .HorizontalList(row => row
                     .TextButton(Loc.Get(firstSetup ? "SetupSkip" : "SetupCancel"), Cancel, out cancel,
@@ -138,7 +130,6 @@ internal sealed class SetupWizardAddon : NativeAddon
         sample = null;
         meterEditor = null;
         connection = null!;
-        heading = null!;
         body = null!;
         footer = null!;
         meterExtras = null!;
@@ -213,13 +204,16 @@ internal sealed class SetupWizardAddon : NativeAddon
         foreach (var page in pages)
             if (page != null) page.IsVisible = page == active;
 
-        heading.String = step switch
+        var (title, subtitle) = Loc.GetWindowHeader(step switch
         {
-            Step.Connection => Loc.Get("SetupChooseParser"),
-            Step.Display => Loc.Get("SetupChooseDisplay"),
-            Step.Meter => Loc.Get("SetupEditMeter"),
-            _ => Loc.Get("SetupExtras"),
-        };
+            Step.Connection => "SetupChooseParser",
+            Step.Display => "SetupChooseDisplay",
+            Step.Meter => "SetupEditMeter",
+            _ => "SetupExtras",
+        });
+        Title = title;
+        Subtitle = subtitle ?? "NativeMeters";
+
         back.IsVisible = step != Step.Connection;
         next.String = step == Step.Options ? Loc.Get("SetupFinish") : Loc.Get("SetupNext");
 

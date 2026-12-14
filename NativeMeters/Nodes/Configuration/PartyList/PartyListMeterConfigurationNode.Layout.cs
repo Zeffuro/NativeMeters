@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using KamiToolKit.Controls.Builders;
@@ -7,38 +8,16 @@ using KamiToolKit.UI.Nodes;
 using KamiToolKit.UI.Nodes.Components;
 using KamiToolKit.UI.Nodes.Layout;
 using NativeMeters.Configuration;
+using NativeMeters.Data.Stats;
 using NativeMeters.Localization;
 using NativeMeters.Nodes.Color;
+using NativeMeters.Nodes.Input;
 using NativeMeters.Tags;
 
 namespace NativeMeters.Nodes.Configuration.PartyList;
 
 internal sealed partial class PartyListMeterConfigurationNode
 {
-    private ColorInputRow CreateColorInput(string key, Vector4 current, Vector4 fallback, Action<Vector4> set)
-    {
-        return new ColorInputRow
-        {
-            Label = Loc.Get(key),
-            CurrentColor = current,
-            DefaultColor = fallback,
-            Size = new Vector2(Width, ControlHeight),
-            OnColorConfirmed = SaveColor,
-            OnColorCanceled = SaveColor,
-            OnColorPreviewed = color =>
-            {
-                set(color);
-                System.PartyListMeterManager?.UpdateSettings();
-            },
-        };
-
-        void SaveColor(Vector4 color)
-        {
-            set(color);
-            SaveAndUpdate();
-        }
-    }
-
     private void AddSections(NodeBuilder builder)
     {
         TabStep = 1;
@@ -48,9 +27,10 @@ internal sealed partial class PartyListMeterConfigurationNode
         Section(MeterComponentType.MenuButton.GetDisplayName());
         menuToggle = Toggle("PartyListShowMenu", config.ShowContextMenuButton,
             value => config.ShowContextMenuButton = value, refresh: true);
-        builder.AddNode(buttonActionDropdown)
-            .AddNode(menuIconDropdown)
-            .AddNode(menuSideDropdown);
+        buttonActionDropdown = Dropdown<MeterButtonAction>("ComponentButtonAction",
+            value => config.ButtonAction = value, [.. PartyListMeterSettings.ButtonActions]);
+        menuIconDropdown = Dropdown<PartyListMenuIcon>("PartyListMenuIcon", value => config.MenuIcon = value);
+        menuSideDropdown = Dropdown<PartyListMenuSide>("PartyListMenuSide", value => config.MenuSide = value);
 
         var opacity = ConfigurationRowNode.Create(Loc.Get("PartyListMenuOpacity"), 240);
         opacity.IntSlider(config.MenuOpacity, 0, 100, value =>
@@ -77,35 +57,40 @@ internal sealed partial class PartyListMeterConfigurationNode
             value => config.HideWhenNoCombatData = value);
         formatInput = FormatRow("PartyListFormat", config.MemberFormat,
             "[dps:c.1]", text => config.MemberFormat = text);
-        builder.AddNode(anchorDropdown);
+        anchorDropdown = Dropdown<PartyListMeterAnchor>("PartyListAnchor", value => config.Anchor = value);
         (offsetXInput, offsetYInput) = PositionInputs("PartyListPosition", config.OffsetX, config.OffsetY,
             x => config.OffsetX = x, y => config.OffsetY = y);
         (widthInput, heightInput) = SizeInputs(config.Width, config.Height,
             w => config.Width = w, h => config.Height = h);
-        builder.AddNode(memberAlignmentDropdown);
+        memberAlignmentDropdown = Dropdown<AlignmentType>("PartyListAlignment", value => config.MemberAlignment = value);
 
         Section(Loc.Get("PartyListTopMember"));
         highlightTopMemberToggle = Toggle("PartyListHighlightTop", config.HighlightTopMember,
             value => config.HighlightTopMember = value, "PartyListHighlightTopHelp", true);
-        builder.AddNode(topMemberStatDropdown);
+        topMemberStatDropdown = StatDropdown("PartyListTopStat", value => config.TopMemberStat = value);
         topMemberFormatInput = FormatRow("PartyListTopFormat",
             config.TopMemberFormat, "[dps:c.1]", text => config.TopMemberFormat = text);
-        builder.AddNode(topMemberTextColorInput);
+        topMemberTextColorInput = Color("PartyListTopColor", config.TopMemberTextColor,
+            defaults.TopMemberTextColor, color => config.TopMemberTextColor = color);
 
         Section(Loc.Get("PartyListMemberBar"));
         showMemberBarsToggle = Toggle("PartyListShowBars", config.ShowMemberBars,
             value => config.ShowMemberBars = value, "PartyListShowBarsHelp", true);
-        builder.AddNode(barTypeDropdown)
-            .AddNode(barSizingDropdown)
-            .AddNode(barFillStatDropdown);
+        barTypeDropdown = Dropdown<ProgressBarType>("PartyListBarType", value => config.BarType = value,
+            ProgressBarTypeOptions.Ordered(), refresh: true);
+        barSizingDropdown = Dropdown<ProgressBarSizing>("PartyListBarSizing", value => config.BarSizing = value);
+        barFillStatDropdown = StatDropdown("PartyListFillStat", value => config.BarFillStat = value);
         barFillRightToLeftToggle = Toggle("PartyListFillLeft", config.BarFillRightToLeft,
             value => config.BarFillRightToLeft = value);
-        builder.Spacer(12)
-            .AddNode(barColorModeDropdown)
-            .AddNode(barColorTreatmentDropdown)
-            .AddNode(barColorInput)
-            .AddNode(barBackgroundColorInput)
-            .Spacer(4);
+        builder.Spacer(12);
+        barColorModeDropdown = Dropdown<ColorMode>("PartyListBarColorMode", value => config.BarColorMode = value,
+            refresh: true);
+        barColorTreatmentDropdown = Dropdown<ProgressBarColorTreatment>("PartyListBarTint",
+            value => config.BarColorTreatment = value);
+        barColorInput = Color("PartyListBarColor", config.BarColor, defaults.BarColor, color => config.BarColor = color);
+        barBackgroundColorInput = Color("PartyListBarBackground", config.BarBackgroundColor,
+            defaults.BarBackgroundColor, color => config.BarBackgroundColor = color);
+        builder.Spacer(4);
         (barWidthInput, barHeightInput) = SizeInputs(config.BarWidth, config.BarHeight,
             w => config.BarWidth = w, h => config.BarHeight = h);
         (barOffsetXInput, barOffsetYInput) = PositionInputs("PartyListPosition", config.BarOffsetX, config.BarOffsetY,
@@ -120,20 +105,24 @@ internal sealed partial class PartyListMeterConfigurationNode
             config.RaidOffsetX, config.RaidOffsetY, x => config.RaidOffsetX = x, y => config.RaidOffsetY = y);
         (raidWidthInput, raidHeightInput) = SizeInputs(config.RaidWidth, config.RaidHeight,
             w => config.RaidWidth = w, h => config.RaidHeight = h);
-        builder.AddNode(raidAlignmentDropdown);
+        raidAlignmentDropdown = Dropdown<AlignmentType>("PartyListRaidAlignment", value => config.RaidAlignment = value);
         raidFontSizeInput = FontSizeInput("PartyListRaidFontSize", config.RaidFontSize,
             value => config.RaidFontSize = value);
-        builder.AddNode(raidFontTypeDropdown)
-            .AddNode(raidTextFlagsInput)
-            .AddNode(raidTextColorInput)
-            .AddNode(raidOutlineColorInput);
+        raidFontTypeDropdown = Dropdown<FontType>("PartyListRaidFont", value => config.RaidFontType = value);
+        raidTextFlagsInput = TextStyle("PartyListRaidStyle", value => config.RaidTextFlags = value);
+        raidTextColorInput = Color("PartyListRaidColor", config.RaidTextColor, defaults.RaidTextColor,
+            color => config.RaidTextColor = color);
+        raidOutlineColorInput = Color("PartyListRaidOutline", config.RaidTextOutlineColor, defaults.RaidTextOutlineColor,
+            color => config.RaidTextOutlineColor = color);
 
         Section(Loc.Get("PartyListMemberStyle"));
         fontSizeInput = FontSizeInput("PartyListFontSize", config.FontSize, value => config.FontSize = value);
-        builder.AddNode(fontTypeDropdown)
-            .AddNode(textFlagsInput)
-            .AddNode(textColorInput)
-            .AddNode(outlineColorInput);
+        fontTypeDropdown = Dropdown<FontType>("PartyListFont", value => config.FontType = value);
+        textFlagsInput = TextStyle("PartyListTextStyle", value => config.TextFlags = value);
+        textColorInput = Color("PartyListTextColor", config.TextColor, defaults.TextColor,
+            color => config.TextColor = color);
+        outlineColorInput = Color("PartyListOutline", config.TextOutlineColor, defaults.TextOutlineColor,
+            color => config.TextOutlineColor = color);
         TabStep = 0;
 
         void Section(string title)
@@ -158,6 +147,68 @@ internal sealed partial class PartyListMeterConfigurationNode
                 checkbox.TextTooltip = Loc.Get(tooltip);
 
             return checkbox;
+        }
+
+        DropdownRow<T> Dropdown<T>(string key, Action<T> set, List<T>? options = null,
+            bool refresh = false) where T : struct, Enum
+        {
+            var dropdown = DropdownRow.ForEnum<T>(key, value =>
+            {
+                set(value);
+                SaveAndUpdate();
+                if (refresh && !isLoading) ApplyEnabledState();
+            }, options);
+            builder.AddNode(dropdown);
+            return dropdown;
+        }
+
+        DropdownRow<string> StatDropdown(string key, Action<string> set)
+        {
+            var dropdown = DropdownRow.Stat(key, value =>
+            {
+                set(StatSelector.NormalizeStatSelector(value));
+                SaveAndUpdate();
+            });
+            builder.AddNode(dropdown);
+            return dropdown;
+        }
+
+        LabeledTextFlagsInputNode TextStyle(string key, Action<TextFlags> set)
+        {
+            var style = LabeledTextFlagsInputNode.Build(key, value =>
+            {
+                set(value);
+                SaveAndUpdate();
+            });
+            builder.AddNode(style);
+            return style;
+        }
+
+        ColorInputRow Color(string key, Vector4 current, Vector4 fallback, Action<Vector4> set)
+        {
+            var row = new ColorInputRow
+            {
+                Label = Loc.Get(key),
+                CurrentColor = current,
+                DefaultColor = fallback,
+                Size = new Vector2(Width, ControlHeight),
+                OnColorConfirmed = SaveColor,
+                OnColorCanceled = SaveColor,
+                OnColorPreviewed = color =>
+                {
+                    set(color);
+                    System.PartyListMeterManager?.UpdateSettings();
+                },
+            };
+
+            builder.AddNode(row);
+            return row;
+
+            void SaveColor(Vector4 color)
+            {
+                set(color);
+                SaveAndUpdate();
+            }
         }
 
         TextInputNode FormatRow(string key, string value, string placeholder, Action<string> set)
@@ -227,17 +278,17 @@ internal sealed partial class PartyListMeterConfigurationNode
         return input;
     }
 
-    private static NodeBuilder<HorizontalListNode> Row(string key, float height = ControlHeight)
+    private static NodeBuilder<HorizontalListNode> Row(string key)
     {
         var row = new NodeBuilder<HorizontalListNode>();
-        row.Build().Height = height;
-        row.AddNode(Label(key, ConfigurationLayout.StandardLabelWidth, height)).Spacer(8);
+        row.Build().Height = ControlHeight;
+        row.AddNode(Label(key, ConfigurationLayout.StandardLabelWidth)).Spacer(8);
         return row;
     }
 
-    private static LabelTextNode Label(string key, float width, float height = ControlHeight) => new()
+    private static LabelTextNode Label(string key, float width) => new()
     {
-        Size = new Vector2(width, height),
+        Size = new Vector2(width, ControlHeight),
         TextFlags = TextFlags.Ellipsis,
         String = Loc.Get(key),
     };

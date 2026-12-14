@@ -4,6 +4,7 @@ using FFXIVClientStructs.FFXIV.Component.GUI;
 using KamiToolKit.Controls.Builders;
 using KamiToolKit.Core.Enums;
 using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Nodes.Layout;
 using NativeMeters.Localization;
 
 namespace NativeMeters.Nodes.Configuration.Meter;
@@ -52,7 +53,7 @@ internal sealed class MeterImportConfirmationAddon(NativeAddon owner) : NativeAd
                 })
                 .Spacer(gap)
                 .HorizontalList(row => row
-                    .Spacer(size.X - buttonWidth * 2 - gap)
+                    .AddNode(new HorizontalListNode())
                     .TextButton(Loc.Get("MeterCancel"), () =>
                     {
                         if (ReferenceEquals(request, pending)) Cancel();

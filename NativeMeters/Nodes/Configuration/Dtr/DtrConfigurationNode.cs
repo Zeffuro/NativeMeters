@@ -3,6 +3,7 @@ using FFXIVClientStructs.FFXIV.Component.GUI;
 using KamiToolKit.Controls.Builders;
 using KamiToolKit.Core.Enums;
 using KamiToolKit.UI.Nodes.Components;
+using Lumina.Text.ReadOnly;
 using NativeMeters.Configuration.Persistence;
 using NativeMeters.Localization;
 using NativeMeters.Tags;
@@ -11,8 +12,6 @@ namespace NativeMeters.Nodes.Configuration.Dtr;
 
 public static class DtrConfigurationNode
 {
-    private const float HelpButtonSize = 24.0f;
-
     public static IndentedListNode Build()
     {
         var settings = System.Config.DtrSettings;
@@ -21,8 +20,8 @@ public static class DtrConfigurationNode
         list.ItemSpacing = 2;
 
         builder.CategoryLabel(Loc.Get("DtrHeading"), out var heading);
-        heading.TextFlags = TextFlags.Ellipsis;
         heading.Height = 18;
+        heading.TextFlags = TextFlags.Ellipsis;
         list.AddTab(1);
 
         builder.Checkbox(Loc.Get("GeneralEnabled"), settings.Enabled, enabled =>
@@ -36,26 +35,22 @@ public static class DtrConfigurationNode
                 settings.UsePersonalDps = enabled;
                 System.DtrService?.UpdateBar();
                 ConfigRepository.Save(System.Config);
-            }, out var personalDps)
+            }, node => node.TextTooltip = Loc.Get("DtrPersonalDpsHelp"))
             .Spacer(10);
-        personalDps.TextTooltip = Loc.Get("DtrPersonalDpsHelp");
 
         var format = ConfigurationRowNode.Create(Loc.Get("DtrFormat"), height: ConfigurationLayout.TextInputHeight);
         format.InputText(static _ => { }, out var formatInput, settings.FormatString, node =>
-        {
-            node.PlaceholderString = "[dps:k.1] DPS";
-            node.OnInputComplete = text =>
             {
-                settings.FormatString = text.ToString();
-                ConfigRepository.Save(System.Config);
-            };
-        });
-        format.Spacer(4).CircleButton(CircleButtonIcon.QuestionMark, static () => { }, button =>
-        {
-            button.Size = new Vector2(HelpButtonSize);
-            button.Y = (ConfigurationLayout.TextInputHeight - HelpButtonSize) / 2;
-            button.TextTooltip = TagFormatHelp.BasicTooltip;
-        });
+                node.PlaceholderString = "[dps:k.1] DPS";
+                node.OnInputComplete = SaveFormat;
+            })
+            .Spacer(4)
+            .CircleButton(CircleButtonIcon.QuestionMark, static () => { }, button =>
+            {
+                button.Size = new Vector2(ConfigurationLayout.ControlHeight);
+                button.Y = (ConfigurationLayout.TextInputHeight - ConfigurationLayout.ControlHeight) / 2;
+                button.TextTooltip = TagFormatHelp.BasicTooltip;
+            });
 
         var tags = ConfigurationRowNode.Create(Loc.Get("DtrInsertTag"));
         DropDownNode<string> tagDropdown = null!;
@@ -68,13 +63,10 @@ public static class DtrConfigurationNode
 
         var disconnected = ConfigurationRowNode.Create(Loc.Get("DtrDisconnectedText"),
             height: ConfigurationLayout.TextInputHeight);
-        disconnected.InputText(static _ => { }, settings.DisconnectedText, node =>
+        disconnected.InputText(static _ => { }, settings.DisconnectedText, node => node.OnInputComplete = text =>
         {
-            node.OnInputComplete = text =>
-            {
-                settings.DisconnectedText = text.ToString();
-                ConfigRepository.Save(System.Config);
-            };
+            settings.DisconnectedText = text.ToString();
+            ConfigRepository.Save(System.Config);
         });
 
         builder.AddNode(format.Build())
@@ -95,14 +87,19 @@ public static class DtrConfigurationNode
 
         return list;
 
+        void SaveFormat(ReadOnlySeString text)
+        {
+            settings.FormatString = text.ToString();
+            ConfigRepository.Save(System.Config);
+        }
+
         void InsertTag(string selected)
         {
             if (!TagDefinitions.Templates.TryGetValue(selected, out var tag) || string.IsNullOrEmpty(tag))
                 return;
 
             formatInput.String += tag;
-            settings.FormatString = formatInput.String.ToString();
-            ConfigRepository.Save(System.Config);
+            SaveFormat(formatInput.String);
             tagDropdown.SelectedOption = TagDefinitions.DefaultDropdownLabel;
         }
     }

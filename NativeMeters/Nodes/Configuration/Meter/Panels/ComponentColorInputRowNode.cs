@@ -1,63 +1,38 @@
 using System;
 using System.Numerics;
-using AetherBags.Nodes.Color;
+using NativeMeters.Localization;
 using NativeMeters.Nodes.Color;
-using NativeMeters.Nodes.Input;
 
 namespace NativeMeters.Nodes.Configuration.Meter.Panels;
 
-internal sealed class ComponentColorInputRowNode : LabeledControlRowNode<ColorPreviewButtonNode>
+internal sealed class ComponentColorInputRowNode : ConfigurationRowNode
 {
-    public ComponentColorInputRowNode() : base(new ColorPreviewButtonNode(previewPadding: 4))
+    private ColorPreviewButtonNode preview = null!;
+
+    internal static ComponentColorInputRowNode Build(string key, Vector4 initial, Action<Vector4> changed)
     {
-        ControlNode.OnClick = OpenColorPicker;
-        LabelWidth = ConfigurationLayout.ComponentLabelWidth;
-        MaximumControlWidth = ConfigurationLayout.ControlHeight;
+        var builder = Create<ComponentColorInputRowNode>(Loc.Get(key),
+            ConfigurationLayout.ControlHeight, ConfigurationLayout.ComponentLabelWidth);
+        var row = builder.Build();
+        row.preview = new ColorPreviewButtonNode(previewPadding: 4)
+        {
+            Size = new Vector2(row.Height),
+            OnClick = () => ColorInputRow.OpenSharedColorPicker(
+                row.CurrentColor, initial, color => row.CurrentColor = color, () => !row.IsDisposed,
+                changed, changed, changed),
+        };
+        row.CurrentColor = initial;
+        builder.AddNode(row.preview);
+        return row;
     }
 
-    public string Label
+    internal Vector4 CurrentColor
     {
         get;
         set
         {
             field = value;
-            LabelText = value;
+            preview.Color = value;
         }
-    } = string.Empty;
-
-    public Vector4 CurrentColor
-    {
-        get;
-        set
-        {
-            field = value;
-            ControlNode.Color = value;
-        }
-    }
-
-    public Vector4 DefaultColor { get; set; }
-    public Action<Vector4>? OnColorConfirmed { get; set; }
-    public Action<Vector4>? OnColorCanceled { get; set; }
-    public Action<Vector4>? OnColorPreviewed { get; set; }
-
-    protected override void LayoutRow(float labelWidth, float controlX, float controlWidth)
-    {
-        var previewSize = Math.Min(controlWidth, Height);
-        LabelNode.Position = Vector2.Zero;
-        ConfigurationLayout.SetSize(LabelNode, new Vector2(labelWidth, Height));
-        ControlNode.Position = new Vector2(controlX, (Height - previewSize) / 2);
-        ConfigurationLayout.SetSize(ControlNode, new Vector2(previewSize));
-    }
-
-    private void OpenColorPicker()
-    {
-        ColorInputRow.OpenSharedColorPicker(
-            CurrentColor,
-            DefaultColor,
-            color => CurrentColor = color,
-            () => !IsDisposed,
-            OnColorConfirmed,
-            OnColorPreviewed,
-            OnColorCanceled);
     }
 }

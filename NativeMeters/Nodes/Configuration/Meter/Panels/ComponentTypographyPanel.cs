@@ -12,8 +12,8 @@ namespace NativeMeters.Nodes.Configuration.Meter.Panels;
 public sealed class ComponentTypographyPanel : VerticalListNode
 {
     private ComponentSettings? settings;
-    private ComponentEnumDropdownRowNode<FontType> font = null!;
-    private ComponentEnumDropdownRowNode<AlignmentType> alignment = null!;
+    private DropdownRow<FontType> font = null!;
+    private DropdownRow<AlignmentType> alignment = null!;
     private NumericInputNode fontSize = null!;
     private LabeledTextFlagsInputNode style = null!;
 
@@ -24,26 +24,16 @@ public sealed class ComponentTypographyPanel : VerticalListNode
         panel.FitContents = true;
         panel.ItemSpacing = 2;
 
-        panel.font = new ComponentEnumDropdownRowNode<FontType>
+        panel.font = DropdownRow.Component<FontType>("ComponentFont", value =>
         {
-            LabelText = Loc.Get("ComponentFont"),
-            Options = [.. Enum.GetValues<FontType>()],
-            OnOptionSelected = value =>
-            {
-                panel.settings?.FontType = value;
-                changed();
-            },
-        };
-        panel.alignment = new ComponentEnumDropdownRowNode<AlignmentType>
+            panel.settings?.FontType = value;
+            changed();
+        });
+        panel.alignment = DropdownRow.Component<AlignmentType>("ComponentAlignment", value =>
         {
-            LabelText = Loc.Get("ComponentAlignment"),
-            Options = [.. Enum.GetValues<AlignmentType>()],
-            OnOptionSelected = value =>
-            {
-                panel.settings?.AlignmentType = value;
-                changed();
-            },
-        };
+            panel.settings?.AlignmentType = value;
+            changed();
+        });
 
         var size = ConfigurationRowNode.Create(Loc.Get("ComponentFontSize"), float.PositiveInfinity,
             ConfigurationLayout.ComponentLabelWidth);
@@ -53,18 +43,11 @@ public sealed class ComponentTypographyPanel : VerticalListNode
             changed();
         }, out panel.fontSize);
 
-        panel.style = new LabeledTextFlagsInputNode
+        panel.style = LabeledTextFlagsInputNode.Build("ComponentStyle", value =>
         {
-            Height = ConfigurationLayout.ControlHeight,
-            LabelWidth = ConfigurationLayout.ComponentLabelWidth,
-            MaximumControlWidth = float.PositiveInfinity,
-            LabelText = Loc.Get("ComponentStyle"),
-            OnValueChanged = value =>
-            {
-                panel.settings?.TextFlags = value;
-                changed();
-            },
-        };
+            panel.settings?.TextFlags = value;
+            changed();
+        }, ConfigurationLayout.ComponentLabelWidth, float.PositiveInfinity);
 
         builder.CategoryLabel(Loc.Get("ComponentTypography"), out var heading)
             .AddNode(panel.font)

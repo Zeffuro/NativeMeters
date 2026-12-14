@@ -5,6 +5,7 @@ using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using KamiToolKit.Controls.Builders;
 using KamiToolKit.Core.Enums;
+using KamiToolKit.Core.Interfaces;
 using KamiToolKit.UI.Nodes;
 using KamiToolKit.UI.Nodes.Components;
 using KamiToolKit.UI.Nodes.Layout;
@@ -67,12 +68,12 @@ internal sealed class SetupChoiceNode : HorizontalListNode, IConfigurationNaviga
 
     public void Collapse() => dropdown.Collapse(playSoundEffect: false);
 
-    public IEnumerable<ConfigurationNavigationTarget> GetNavigationTargets()
+    public IEnumerable<INavigationTarget> GetNavigationTargets()
     {
         if (!IsEnabled) yield break;
-        yield return ConfigurationNavigationTarget.From(previous);
-        yield return ConfigurationNavigationTarget.From(dropdown);
-        yield return ConfigurationNavigationTarget.From(next);
+        yield return previous;
+        yield return dropdown;
+        yield return next;
     }
 
     private void Step(int offset)

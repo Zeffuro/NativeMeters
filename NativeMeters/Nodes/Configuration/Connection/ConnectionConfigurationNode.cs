@@ -18,9 +18,7 @@ namespace NativeMeters.Nodes.Configuration.Connection;
 internal sealed class ConnectionConfigurationNode : IndentedListNode
 {
     private const float LabelWidth = 190;
-    private const float ControlSpacing = 8;
-    private const float InlineControlWidth = 400 - LabelWidth - ControlSpacing;
-    private const float InlineButtonSize = 24;
+    private const float InlineControlWidth = 400 - LabelWidth - 8;
     private const float InlineSpacing = 4;
 
     private readonly LabelTextNode statusNode = new()
@@ -32,7 +30,7 @@ internal sealed class ConnectionConfigurationNode : IndentedListNode
     private bool? lastConnectionState;
     private long lastStatusCheck;
 
-    public static ConnectionConfigurationNode Build(Action<ConnectionType> onConnectionTypeChanged)
+    public static ConnectionConfigurationNode Build(Action onConnectionTypeChanged)
     {
         var config = System.Config.ConnectionSettings;
         var builder = new NodeBuilder<ConnectionConfigurationNode>();
@@ -47,23 +45,20 @@ internal sealed class ConnectionConfigurationNode : IndentedListNode
 
         var url = ConfigurationRowNode.Create(Loc.Get("ConnectionUrl"), InlineControlWidth, LabelWidth,
             ConfigurationLayout.TextInputHeight);
-        url.InputText(static _ => { }, out var input, config.WebSocketUrl, node =>
-        {
-            node.Width = InlineControlWidth;
-            node.OnInputComplete = text => SaveUrl(text.ToString());
-        });
-        url.Spacer(InlineSpacing).CircleButton(CircleButtonIcon.Undo, () =>
-        {
-            input.SetValueSilent(ConnectionSettings.DefaultWebSocketUrl);
-            SaveUrl(ConnectionSettings.DefaultWebSocketUrl);
-        }, out var reset, button =>
-        {
-            button.Size = new Vector2(InlineButtonSize);
-            button.TextTooltip = Loc.Get("ConnectionResetUrl");
-        });
-        reset.Y = (ConfigurationLayout.TextInputHeight - InlineButtonSize) / 2;
+        url.InputText(static _ => { }, out var input, config.WebSocketUrl,
+                node => node.OnInputComplete = text => SaveUrl(text.ToString()))
+            .Spacer(InlineSpacing)
+            .CircleButton(CircleButtonIcon.Undo, () =>
+            {
+                input.SetValueSilent(ConnectionSettings.DefaultWebSocketUrl);
+                SaveUrl(ConnectionSettings.DefaultWebSocketUrl);
+            }, out var reset, button =>
+            {
+                button.Size = new Vector2(ConfigurationLayout.ControlHeight);
+                button.Y = (ConfigurationLayout.TextInputHeight - ConfigurationLayout.ControlHeight) / 2;
+                button.TextTooltip = Loc.Get("ConnectionResetUrl");
+            });
         var urlRow = url.Build();
-        urlRow.IsVisible = config.SelectedConnectionType == ConnectionType.WebSocket;
 
         CircleButtonNode warning = null!;
         var type = ConfigurationRowNode.Create(Loc.Get("ConnectionTypeLabel"), InlineControlWidth, LabelWidth);
@@ -73,11 +68,11 @@ internal sealed class ConnectionConfigurationNode : IndentedListNode
             .Spacer(InlineSpacing)
             .CircleButton(CircleButtonIcon.Exclamation, static () => { }, out warning, button =>
             {
-                button.Size = new Vector2(InlineButtonSize);
-                button.IsVisible = config.SelectedConnectionType == ConnectionType.Internal;
+                button.Size = new Vector2(ConfigurationLayout.ControlHeight);
                 button.TextTooltip = Loc.Get("ConnectionParserWarning");
             });
 
+        UpdateVisibility(config.SelectedConnectionType);
         builder.AddNode(status.Build()).AddNode(typeRow).AddNode(urlRow);
         Service.Framework.Update += list.OnFrameworkUpdate;
         return list;
@@ -87,11 +82,16 @@ internal sealed class ConnectionConfigurationNode : IndentedListNode
             ConnectionSelection.Apply(selected);
             ConfigRepository.Save(System.Config);
 
+            UpdateVisibility(selected);
+            list.UpdateLayout();
+            onConnectionTypeChanged();
+        }
+
+        void UpdateVisibility(ConnectionType selected)
+        {
             warning.IsVisible = selected == ConnectionType.Internal;
             typeRow.UpdateLayout();
             urlRow.IsVisible = input.IsVisible = reset.IsVisible = selected == ConnectionType.WebSocket;
-            list.UpdateLayout();
-            onConnectionTypeChanged(selected);
         }
 
         void SaveUrl(string value)

@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Dalamud.Utility;
 using KamiToolKit.Core.Enums;
+using KamiToolKit.Core.Interfaces;
 using KamiToolKit.Core.Primitives;
 using KamiToolKit.UI;
 using KamiToolKit.UI.Nodes;
@@ -85,10 +86,8 @@ internal sealed class SetupConnectionNode : IndentedListNode, IConfigurationNavi
 
     public override IEnumerable<NodeBase> NavigationChildren => Nodes.Where(node => node.IsVisible);
 
-    public IEnumerable<ConfigurationNavigationTarget> GetNavigationTargets()
-        => GetNavigationTargets(NavigationEdge.Left)
-            .OfType<ComponentNode>()
-            .Select(ConfigurationNavigationTarget.From);
+    public IEnumerable<INavigationTarget> GetNavigationTargets()
+        => GetNavigationTargets(NavigationEdge.Left).OfType<ComponentNode>();
 
     private RadioButtonGroupNode BuildSources()
     {

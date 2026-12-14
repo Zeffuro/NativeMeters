@@ -69,7 +69,6 @@ internal sealed class MeterPlacementAddon : NativeAddon
         content.Width = MinimumWidth - horizontalPadding;
         content.FitContents = true;
 
-        var gap = new ResNode();
         TextButtonNode skip = null!, keep = null!, finish = null!;
         builder.Text(Loc.Get("PlacementMove"), out var move, text => text.FontSize = 14)
             .Spacer(InstructionGap)
@@ -77,7 +76,7 @@ internal sealed class MeterPlacementAddon : NativeAddon
             .Spacer(InstructionClearance)
             .HorizontalList(row => row
                 .TextButton(Loc.Get("PlacementSkip"), () => Choose(MeterPlacementOutcome.Skip), out skip)
-                .AddNode(gap)
+                .AddNode(new HorizontalListNode())
                 .TextButton(Loc.Get("PlacementMovable"), () => Choose(MeterPlacementOutcome.KeepMovable), out keep)
                 .Spacer(buttonGap)
                 .TextButton(Loc.Get("PlacementLock"), () => Choose(MeterPlacementOutcome.Lock), out finish),
@@ -96,7 +95,6 @@ internal sealed class MeterPlacementAddon : NativeAddon
         var widthLimit = Math.Max(minimumWidth, Math.Min(PreferredMaximumWidth, screen.X / addon->Scale));
         var windowWidth = MathF.Floor(Math.Clamp(measuredWidth + horizontalPadding + 4, minimumWidth, widthLimit));
         content.Width = windowWidth - horizontalPadding;
-        gap.Width = content.Width - buttonWidth - buttonGap;
         footerRow.UpdateLayout();
 
         Wrap(move);
