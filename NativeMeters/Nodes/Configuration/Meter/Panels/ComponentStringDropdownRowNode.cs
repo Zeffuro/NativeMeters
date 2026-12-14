@@ -6,8 +6,9 @@ internal sealed class ComponentStringDropdownRowNode : LabeledDropdownNode
 {
     public ComponentStringDropdownRowNode()
     {
-        LabelWidth = 128.0f;
-        ControlSpacing = 0.0f;
+        LabelWidth = ConfigurationLayout.ComponentLabelWidth;
+        Height = ConfigurationLayout.ControlHeight;
+        ShowStepButtons = true;
         MaximumControlWidth = float.PositiveInfinity;
     }
 }

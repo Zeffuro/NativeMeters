@@ -1,5 +1,6 @@
 using System.Numerics;
-using KamiToolKit.Nodes;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Components;
 
 namespace NativeMeters.Nodes.Breakdown;
 

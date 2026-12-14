@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Nodes;
+using KamiToolKit.UI.Nodes.Components;
 using NativeMeters.Localization;
 
 namespace NativeMeters.Nodes.Input;
@@ -23,6 +23,7 @@ public sealed class LabeledTextFlagsInputNode : LabeledControlRowNode<TextButton
 
             System.TextFlagsPickerAddon.OpenFor(Value, updatedValue =>
             {
+                if (IsDisposed) return;
                 Value = updatedValue;
                 OnValueChanged?.Invoke(updatedValue);
             });

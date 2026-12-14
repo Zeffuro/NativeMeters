@@ -1,6 +1,6 @@
 using System;
 using System.Numerics;
-using KamiToolKit.Nodes;
+using KamiToolKit.UI.Nodes.Components;
 using Lumina.Text.ReadOnly;
 
 namespace NativeMeters.Nodes.Input;
@@ -23,30 +23,30 @@ public class LabeledTextButtonNode : LabeledControlRowNode<TextButtonNode>
     public int NavUp
     {
         get => ControlNode.NavUp;
-        set => ControlNode.NavUp = value;
+        set => ControlNode.NavUp = (byte)value;
     }
 
     public int NavDown
     {
         get => ControlNode.NavDown;
-        set => ControlNode.NavDown = value;
+        set => ControlNode.NavDown = (byte)value;
     }
 
     public int NavLeft
     {
         get => ControlNode.NavLeft;
-        set => ControlNode.NavLeft = value;
+        set => ControlNode.NavLeft = (byte)value;
     }
 
     public int NavRight
     {
         get => ControlNode.NavRight;
-        set => ControlNode.NavRight = value;
+        set => ControlNode.NavRight = (byte)value;
     }
 
     public int NavIndex
     {
         get => ControlNode.NavIndex;
-        set => ControlNode.NavIndex = value;
+        set => ControlNode.NavIndex = (byte)value;
     }
 }

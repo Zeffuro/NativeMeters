@@ -1,4 +1,4 @@
-using KamiToolKit.BaseTypes;
+using KamiToolKit.Core.Primitives;
 using NativeMeters.Configuration;
 
 namespace NativeMeters.Nodes.Components.ProgressBars;

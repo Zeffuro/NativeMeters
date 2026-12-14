@@ -1,11 +1,10 @@
+using KamiToolKit.Core.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.BaseTypes;
-using KamiToolKit.BaseTypes.ComponentNode;
-using KamiToolKit.Interfaces;
-using KamiToolKit.Nodes;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Nodes;
 using Lumina.Text.ReadOnly;
 using NativeMeters.Nodes.Configuration;
 
@@ -78,7 +77,7 @@ public abstract class LabeledControlRowNode<TControl> : ResNode, IConfigurationN
         {
             yield return ConfigurationNavigationTarget.From(componentNode);
         }
-        else if (ControlNode is IControllerNavigable navigable)
+        else if (ControlNode is INavigationTarget navigable)
         {
             yield return ConfigurationNavigationTarget.From(ControlNode, navigable);
         }

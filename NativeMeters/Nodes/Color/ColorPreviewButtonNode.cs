@@ -1,14 +1,17 @@
 using System.Numerics;
-using KamiToolKit.Nodes;
+using KamiToolKit.UI.Nodes.Components;
 using NativeMeters.Nodes.Color;
 
 namespace AetherBags.Nodes.Color;
 
-public class ColorPreviewButtonNode : ButtonBase {
+public class ColorPreviewButtonNode : ButtonBase
+{
     private readonly ColorPreviewNode _colorPreview;
 
-    public ColorPreviewButtonNode() {
-        _colorPreview = new ColorPreviewNode {
+    public ColorPreviewButtonNode(float previewPadding = 6)
+    {
+        _colorPreview = new ColorPreviewNode(previewPadding)
+        {
             IsVisible = true,
             Position = Vector2.Zero,
             Size = base.Size,
@@ -43,7 +46,7 @@ public class ColorPreviewButtonNode : ButtonBase {
         set
         {
             base.Size = value;
-            _colorPreview.Size = value;
+            _colorPreview.Size = new Vector2(value.Y);
         }
     }
 

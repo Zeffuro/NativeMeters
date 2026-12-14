@@ -1,8 +1,9 @@
+using KamiToolKit.Core.Interfaces.Nodes;
 using System;
 using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.BaseTypes;
-using KamiToolKit.Nodes;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Nodes;
 using NativeMeters.Configuration;
 using NativeMeters.Data.Stats;
 using NativeMeters.Extensions;
@@ -83,8 +84,8 @@ public static class ComponentRenderer
                 UpdateProgressNode(node, progressNode, settings, size, containerWidth, data, meterSettings, previewMaxStat);
                 break;
 
-            case ProgressNode progressNode:
-                UpdateProgressNode(progressNode, settings, size, containerWidth, data, meterSettings, previewMaxStat);
+            case IProgressNode progressNode:
+                UpdateProgressNode(node, progressNode, settings, size, containerWidth, data, meterSettings, previewMaxStat);
                 break;
 
             case HeaderMenuButtonNode buttonNode:
@@ -101,7 +102,7 @@ public static class ComponentRenderer
                 break;
         }
 
-        if ((node is not BackgroundTextNode || size.X > 0) && node is not ProgressNode && node is not IMeterProgressNode)
+        if ((node is not BackgroundTextNode || size.X > 0) && node is not IProgressNode && node is not IMeterProgressNode)
         {
             float componentWidth = size.X <= 0 ? containerWidth : size.X;
             SetSize(node, size with { X = componentWidth });
@@ -116,14 +117,14 @@ public static class ComponentRenderer
         if (node.Size != nativeSize) node.Size = size;
     }
 
-    private static void UpdateProgressNode(ProgressNode progressNode, ComponentSettings settings, Vector2 componentSize,
+    private static void UpdateProgressNode(NodeBase node, IProgressNode progressNode, ComponentSettings settings, Vector2 componentSize,
         float containerWidth, object data, MeterSettings? meterSettings, Func<Func<Combatant, double>, double>? previewMaxStat)
     {
         if (componentSize.X > 0 || componentSize.Y > 0)
         {
             float componentWidth = componentSize.X <= 0 ? containerWidth : componentSize.X;
-            var size = new Vector2(componentWidth, componentSize.Y > 0 ? componentSize.Y : progressNode.Height);
-            SetSize(progressNode, size);
+            var size = new Vector2(componentWidth, componentSize.Y > 0 ? componentSize.Y : node.Height);
+            SetSize(node, size);
         }
 
         if (data is Combatant comb)

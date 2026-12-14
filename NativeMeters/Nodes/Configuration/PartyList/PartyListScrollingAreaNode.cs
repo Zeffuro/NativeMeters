@@ -1,36 +1,14 @@
-using KamiToolKit.Nodes;
-using NativeMeters.Nodes.Configuration.General;
+using NativeMeters.Localization;
 
 namespace NativeMeters.Nodes.Configuration.PartyList;
 
-public sealed class PartyListScrollingAreaNode : ScrollingNode<VerticalListNode>
+public sealed class PartyListScrollingAreaNode : ConfigurationScrollingAreaNode
 {
-    private const int FirstContentNavIndex = 6;
+    public PartyListScrollingAreaNode() : this(PartyListMeterConfigurationNode.Build()) { }
 
-    public int TabBarNavIndex { get; set; } = 1;
-
-    public PartyListScrollingAreaNode()
+    private PartyListScrollingAreaNode(PartyListMeterConfigurationNode party)
+        : base(3, heading: Loc.Get("PartyListMeter"), localReset: party.ResetPartyListSettings)
     {
-        new ImportExportResetNode().AttachNode(this);
-
-        ContentNode.ItemSpacing = 10;
-        ContentNode.FitContents = true;
-        ContentNode.FitWidth = true;
-
-        ContentNode.AddNode(new PartyListMeterConfigurationNode());
-
-        RecalculateConfigurationLayout();
-    }
-
-    protected override void OnSizeChanged()
-    {
-        using var layoutVisibility = new LayoutVisibilityScope(ContentNode);
-        base.OnSizeChanged();
-        RecalculateConfigurationLayout();
-    }
-
-    private void RecalculateConfigurationLayout()
-    {
-        ConfigurationNavigation.Apply(ContentNode, FirstContentNavIndex, TabBarNavIndex, TabBarNavIndex);
+        ContentNode.AddNode(party);
     }
 }

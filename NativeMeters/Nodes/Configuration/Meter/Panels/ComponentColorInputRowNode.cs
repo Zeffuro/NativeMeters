@@ -2,17 +2,17 @@ using System;
 using System.Numerics;
 using AetherBags.Nodes.Color;
 using NativeMeters.Nodes.Color;
+using NativeMeters.Nodes.Input;
 
 namespace NativeMeters.Nodes.Configuration.Meter.Panels;
 
-internal sealed class ComponentColorInputRowNode : ComponentEditorRowNode<ColorPreviewButtonNode>
+internal sealed class ComponentColorInputRowNode : LabeledControlRowNode<ColorPreviewButtonNode>
 {
-    private const float PreviewSize = 28.0f;
-
-    public ComponentColorInputRowNode() : base(new ColorPreviewButtonNode())
+    public ComponentColorInputRowNode() : base(new ColorPreviewButtonNode(previewPadding: 4))
     {
         ControlNode.OnClick = OpenColorPicker;
-        MaximumControlWidth = PreviewSize;
+        LabelWidth = ConfigurationLayout.ComponentLabelWidth;
+        MaximumControlWidth = ConfigurationLayout.ControlHeight;
     }
 
     public string Label
@@ -55,6 +55,7 @@ internal sealed class ComponentColorInputRowNode : ComponentEditorRowNode<ColorP
             CurrentColor,
             DefaultColor,
             color => CurrentColor = color,
+            () => !IsDisposed,
             OnColorConfirmed,
             OnColorPreviewed,
             OnColorCanceled);

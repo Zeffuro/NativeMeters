@@ -7,8 +7,9 @@ internal sealed class ComponentEnumDropdownRowNode<T> : LabeledEnumDropdownNode<
 {
     public ComponentEnumDropdownRowNode()
     {
-        LabelWidth = 128.0f;
-        ControlSpacing = 0.0f;
+        LabelWidth = ConfigurationLayout.ComponentLabelWidth;
+        Height = ConfigurationLayout.ControlHeight;
+        ShowStepButtons = true;
         MaximumControlWidth = float.PositiveInfinity;
     }
 }

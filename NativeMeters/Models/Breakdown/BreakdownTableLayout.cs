@@ -12,14 +12,14 @@ public class BreakdownTableLayout
     public List<BreakdownColumn> Columns { get; set; } =
     [
         new("Action", Loc.Get("BreakdownAction"), 0, true, ColumnAlignment.Left),
-        new("Hits", Loc.Get("BreakdownHits"), 36),
-        new("Crit", Loc.Get("BreakdownCritShort"), 40),
+        new("Hits", Loc.Get("BreakdownHits"), 46),
+        new("Crit", Loc.Get("BreakdownCritShort"), 46),
         new("DH", Loc.Get("BreakdownDirectShort"), 40),
         new("Pct", "%", 46),
         new("Total", Loc.Get("BreakdownDamage"), 64),
         new("PerSec", "DPS", 48),
         new("Max", Loc.Get("BreakdownMax"), 54),
-        new("Active", Loc.Get("BreakdownActive"), 42),
+        new("Active", Loc.Get("BreakdownActive"), 48),
         new("Overheal", Loc.Get("BreakdownOverhealShort"), 45),
     ];
 

@@ -36,7 +36,8 @@ public class CommandHandler : IDisposable
                 System.PartyListMeterManager?.UpdateSettings();
                 PrintChat(Loc.Get(System.Config.General.IsEnabled ? "CommandMetersEnabled" : "CommandMetersDisabled"));
             }, Loc.Get("CommandToggle")),
-            ["breakdown"] = new(args => System.AddonDetailedBreakdownWindow.Toggle(), Loc.Get("CommandOpenBreakdown")),
+            ["breakdown"] = new(args => System.AddonDetailedBreakdownWindow.RequestToggle(),
+                Loc.Get("CommandOpenBreakdown")),
             ["resetenmity"] = new(args => EnmityUtilities.ResetAllStrikingDummies(), Loc.Get("CommandResetDummies")),
             ["help"] = new(args => PrintHelp(), Loc.Get("CommandShowHelp")),
         };
@@ -68,10 +69,14 @@ public class CommandHandler : IDisposable
         if (subCommandName == "debug" && System.Config.General.DebugEnabled)
         {
             var debugArgs = subArgs.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
-            if (debugArgs.Length == 2 && debugArgs[0].Equals("capture", StringComparison.OrdinalIgnoreCase))
-                Capture(debugArgs[1]);
-            else
-                PrintChat(Loc.Get("CommandCaptureUsage"));
+            var action = debugArgs.Length == 2 && debugArgs[0].Equals("capture", StringComparison.OrdinalIgnoreCase)
+                ? debugArgs[1].Trim().ToLowerInvariant() : "";
+            switch (action)
+            {
+                case "start": CaptureActions.Start(); break;
+                case "stop": CaptureActions.Stop(); break;
+                default: PrintChat(Loc.Get("CommandCaptureUsage")); break;
+            }
             return;
         }
 
@@ -82,31 +87,6 @@ public class CommandHandler : IDisposable
         else
         {
             PrintChat(Loc.Format("CommandUnknown", subCommandName, command));
-        }
-    }
-
-    private static void Capture(string args)
-    {
-        try
-        {
-            switch (args.Trim().ToLowerInvariant())
-            {
-                case "start":
-                    PrintChat(Loc.Format("CommandCaptureStarted", System.InternalMeterService.StartCapture()));
-                    break;
-                case "stop":
-                    var path = System.InternalMeterService.StopCapture();
-                    PrintChat(path == null ? Loc.Get("CommandCaptureNotRunning") : Loc.Format("CommandCaptureSaved", path));
-                    break;
-                default:
-                    PrintChat(Loc.Get("CommandCaptureUsage"));
-                    break;
-            }
-        }
-        catch (Exception ex)
-        {
-            Service.Logger.Error(ex, "Parser capture failed.");
-            PrintChat(Loc.Format("CommandCaptureFailed", ex.Message));
         }
     }
 
@@ -126,7 +106,7 @@ public class CommandHandler : IDisposable
         PrintChat(sb.ToString());
     }
 
-    private static void PrintChat(string message)
+    internal static void PrintChat(string message)
     {
         Service.ChatGui.Print(message, "NativeMeters", 45);
     }

@@ -1,6 +1,6 @@
 using System.Numerics;
-using KamiToolKit.Enums;
-using KamiToolKit.Nodes.Simplified;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.UI.Nodes.Simplified;
 using NativeMeters.Configuration;
 using NativeMeters.Rendering;
 

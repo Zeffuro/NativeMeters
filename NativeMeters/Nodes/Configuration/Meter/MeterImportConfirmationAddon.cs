@@ -1,8 +1,9 @@
 using System;
 using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.BaseTypes;
-using static NativeMeters.Nodes.Configuration.Setup.SetupControls;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.Core.Primitives;
 using NativeMeters.Localization;
 
 namespace NativeMeters.Nodes.Configuration.Meter;
@@ -37,31 +38,33 @@ internal sealed class MeterImportConfirmationAddon(NativeAddon owner) : NativeAd
         if (request is not { } pending) return;
 
         this.SetLocalizedTitle("WindowImportMeter");
-        var start = ContentStartPosition + new Vector2(8, 8);
-        var width = ContentSize.X - 16;
-        var description = Line(Loc.Get("MeterReplacePrompt"));
-        description.Position = start;
-        description.Width = width;
-        description.AttachNode(this);
-
-        var name = Line(pending.MeterName);
-        name.Position = start + new Vector2(0, TextHeight + 2);
-        name.Width = width;
-        name.AttachNode(this);
-
-        var buttonY = ContentStartPosition.Y + ContentSize.Y - 32;
-        var cancel = FooterButton(Loc.Get("MeterCancel"), 1, ButtonWidth, () =>
+        const float gap = 8;
+        const float buttonWidth = 156;
+        var size = ContentSize - new Vector2(2 * gap);
+        NativeUiBuilder.Create(size, ContentStartPosition + new Vector2(gap), builder =>
         {
-            if (ReferenceEquals(request, pending)) Cancel();
-        });
-        cancel.Position = new Vector2(start.X + width - ButtonWidth * 2 - 8, buttonY);
-        cancel.NavRight = 2;
-        cancel.AttachNode(this);
-
-        var replace = FooterButton(Loc.Get("MeterReplace"), 2, ButtonWidth, () => Confirm(pending));
-        replace.Position = new Vector2(start.X + width - ButtonWidth, buttonY);
-        replace.NavLeft = 1;
-        replace.AttachNode(this);
+            builder.TextWrapped(Loc.Get("MeterReplacePrompt"), 2, out var prompt, text => text.FontSize = 14);
+            prompt.Height = 36;
+            builder.Text(pending.MeterName, text =>
+                {
+                    text.FontSize = 14;
+                    text.TextFlags = TextFlags.Ellipsis;
+                })
+                .Spacer(gap)
+                .HorizontalList(row => row
+                    .Spacer(size.X - buttonWidth * 2 - gap)
+                    .TextButton(Loc.Get("MeterCancel"), () =>
+                    {
+                        if (ReferenceEquals(request, pending)) Cancel();
+                    }, button => button.Width = buttonWidth)
+                    .Spacer(gap)
+                    .TextButton(Loc.Get("MeterReplace"), () => Confirm(pending), button => button.Width = buttonWidth),
+                    footer =>
+                    {
+                        footer.LayoutFill = LayoutFill.Disabled;
+                        footer.Height = ConfigurationLayout.ControlHeight;
+                    });
+        }).AttachNode(this);
     }
 
     protected override unsafe void OnShow(AtkUnitBase* addon)

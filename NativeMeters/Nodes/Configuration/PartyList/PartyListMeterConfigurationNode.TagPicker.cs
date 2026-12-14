@@ -1,10 +1,10 @@
-using NativeMeters.Nodes.Input;
+using KamiToolKit.UI.Nodes.Components;
 
 namespace NativeMeters.Nodes.Configuration.PartyList;
 
 internal sealed partial class PartyListMeterConfigurationNode
 {
-    private void OpenTagPicker(LabeledTextInputNode targetInput)
+    private void OpenTagPicker(TextInputNode targetInput)
     {
         currentTagInsertAction = tagString => InsertTag(targetInput, tagString);
         currentTagSelectionAction = tagInfo => InsertTag(targetInput, tagInfo.Tag);
@@ -14,13 +14,13 @@ internal sealed partial class PartyListMeterConfigurationNode
         System.TagSearchAddon.Open();
     }
 
-    private void InsertTag(LabeledTextInputNode targetInput, string tagString)
+    private void InsertTag(TextInputNode targetInput, string tagString)
     {
         if (isDisposed)
             return;
 
-        targetInput.Text += tagString;
-        targetInput.InnerInput.OnInputComplete?.Invoke(targetInput.Text);
+        targetInput.String += tagString;
+        targetInput.OnInputComplete?.Invoke(targetInput.String);
     }
 
     protected override void Dispose(bool isNativeDestructor)
@@ -34,7 +34,8 @@ internal sealed partial class PartyListMeterConfigurationNode
         {
             System.TagSearchAddon.OnInsertClicked = null;
             System.TagSearchAddon.SelectionResult = null;
-            if (canCloseSearchAddon) System.TagSearchAddon.Close();
+            if (canCloseSearchAddon)
+                System.TagSearchAddon.Close();
         }
 
         base.Dispose(isNativeDestructor);

@@ -1,8 +1,11 @@
 using System;
-using System.Numerics;
-using KamiToolKit.BaseTypes;
-using KamiToolKit.Interfaces;
-using KamiToolKit.Nodes;
+using System.Collections.Generic;
+using System.Linq;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.Core.Layout;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Nodes.Layout;
 using NativeMeters.Configuration;
 using NativeMeters.Configuration.Persistence;
 using NativeMeters.Nodes.Configuration.Meter.Panels;
@@ -10,8 +13,13 @@ using NativeMeters.Localization;
 
 namespace NativeMeters.Nodes.Configuration.Meter;
 
-public sealed class ComponentSettingsNode : CollapsingHeaderNode, ILayoutListNode
+public sealed class ComponentSettingsNode : CollapsingHeaderNode
 {
+    public override IEnumerable<NodeBase> NavigationChildren
+        => IsCollapsed
+            ? base.NavigationChildren.Take(1)
+            : base.NavigationChildren.Where(LayoutVisibilityScope.IsShown);
+
     private const float HeaderHeight = 28.0f;
     private const float ChildIndent = 8.0f;
 
@@ -44,9 +52,9 @@ public sealed class ComponentSettingsNode : CollapsingHeaderNode, ILayoutListNod
 
             try
             {
+                basicsPanel.LoadSettings(settings);
                 if (settings != null)
                 {
-                    basicsPanel.LoadSettings(settings);
                     typographyPanel?.LoadSettings(settings);
                     visualsPanel?.LoadSettings(settings);
                 }
@@ -64,100 +72,73 @@ public sealed class ComponentSettingsNode : CollapsingHeaderNode, ILayoutListNod
     {
         ItemSpacing = 0.0f;
         FirstItemSpacing = 6.0f;
-        FitWidth = false;
+        StretchWidth = false;
 
-        basicsPanel = new ComponentBasicsPanel
+        basicsPanel = ComponentBasicsPanel.Build(NotifyChanged, name =>
         {
-            Width = Width,
-            OnSettingsChanged = NotifyChanged,
-            OnNameChanged = name => { if (settings != null) String = $"{settings.Type.GetDisplayName()} - {name}"; },
-            OnLayoutChanged = RefreshComponentLayout
-        };
+            if (settings != null) String = $"{settings.Type.GetDisplayName()} - {name}";
+        });
 
-        buttonRow = new HorizontalListNode {
-            Size = new Vector2(Width, 24),
-            ItemSpacing = 4.0f
-        };
-
-        var deleteButton = new TextButtonNode()
-        {
-            String = Loc.Get("CommonDelete"),
-            Size = new Vector2(100, 24),
-            OnClick = () => OnDeleted?.Invoke()
-        };
-
-        var duplicateButton = new TextButtonNode()
-        {
-            String = Loc.Get("CommonDuplicate"),
-            Size = new Vector2(100, 24),
-            OnClick = () =>
+        var actions = new NodeBuilder<HorizontalListNode>();
+        buttonRow = actions.Build();
+        buttonRow.Height = ConfigurationLayout.ControlHeight;
+        buttonRow.ItemSpacing = 4;
+        actions.TextButton(Loc.Get("CommonDuplicate"), () =>
             {
-                if(settings != null) OnDuplicate?.Invoke(settings);
-            }
-        };
-
-        buttonRow.AddNode([duplicateButton, deleteButton]);
+                if (settings != null) OnDuplicate?.Invoke(settings);
+            })
+            .TextButton(Loc.Get("CommonDelete"), () => OnDeleted?.Invoke());
 
         AddNode([basicsPanel, buttonRow]);
         isInitialized = true;
-        RecalculateLayout();
+        UpdateLayout();
     }
 
-    public override void AddNode(NodeBase? node)
+    protected override void AddNodeInternal(NodeBase node)
     {
-        if (node != null) ApplyChildLayout(node);
-        base.AddNode(node);
+        if (node is ILayoutFiller filler) filler.LayoutFill = LayoutFill.Disabled;
+        ApplyChildLayout(node);
+        base.AddNodeInternal(node);
     }
 
     protected override void OnSizeChanged()
     {
         if (lastLayoutWidth == Width) return;
         lastLayoutWidth = Width;
+        using var visibility = new LayoutVisibilityScope(this);
+        foreach (var node in Nodes) ApplyChildLayout(node);
         base.OnSizeChanged();
-
-        foreach (var node in Nodes)
-        {
-            ApplyChildLayout(node);
-        }
     }
 
-    public new void RecalculateLayout()
-    {
-        OnRecalculateLayout();
-        if (NavIndex != 0) OnRecalculateNavigation();
-    }
-
-    void ILayoutListNode.RecalculateLayout() => RecalculateLayout();
-
-    protected override void OnRecalculateLayout()
+    public override void UpdateLayout()
     {
         if (!isInitialized || isCreatingPanels || isLoadingComponent) return;
 
         EnsureOptionalPanels();
-
-        if (IsCollapsed || settings == null)
-        {
-            foreach (var node in Nodes)
-            {
-                node.IsVisible = false;
-                if (node == buttonRow) SetButtonRowVisible(false);
-            }
-
-            Height = HeaderHeight;
-            return;
-        }
-
-        var yPosition = HeaderHeight + FirstItemSpacing;
-
+        using var visibility = new LayoutVisibilityScope(this);
         foreach (var node in Nodes)
         {
-            node.IsVisible = ShouldShowNode(node);
-            if (node == buttonRow) SetButtonRowVisible(node.IsVisible);
-            if (!node.IsVisible) continue;
+            node.IsVisible = !IsCollapsed && settings != null && ShouldShowNode(node);
+            if (node.IsVisible && node is ILayoutListNode panel) panel.UpdateLayout();
+        }
 
-            RecalculateChildLayout(node);
-            node.Y = yPosition;
-            yPosition += node.Height + ItemSpacing;
+        base.UpdateLayout();
+    }
+
+    protected override void OnUpdateLayout() { }
+
+    protected override void OnUpdateSizes()
+    {
+        var yPosition = HeaderHeight;
+        if (!IsCollapsed && settings != null)
+        {
+            yPosition += FirstItemSpacing;
+            foreach (var node in Nodes)
+            {
+                if (!node.IsVisible) continue;
+                node.Y = yPosition;
+                yPosition += node.Height + ItemSpacing;
+            }
         }
 
         Height = yPosition;
@@ -165,24 +146,17 @@ public sealed class ComponentSettingsNode : CollapsingHeaderNode, ILayoutListNod
 
     private void NotifyChanged()
     {
-        if (settings == null || isLoadingComponent || isCreatingPanels || MeterDefinitionConfigurationNode.IsRefreshing) return;
+        if (settings == null || isLoadingComponent || isCreatingPanels) return;
 
         ConfigRepository.Save(System.Config);
         OnChanged?.Invoke();
-    }
-
-    private static void RecalculateChildLayout(NodeBase node)
-    {
-        if (node is not ILayoutListNode layoutNode) return;
-
-        layoutNode.RecalculateLayout();
     }
 
     private void RefreshComponentLayout()
     {
         if (!isInitialized || isLoadingComponent || isCreatingPanels) return;
 
-        RecalculateLayout();
+        UpdateLayout();
         OnLayoutChanged?.Invoke();
     }
 
@@ -220,22 +194,14 @@ public sealed class ComponentSettingsNode : CollapsingHeaderNode, ILayoutListNod
         {
             if (needsTypography && typographyPanel == null)
             {
-                typographyPanel = new ComponentTypographyPanel
-                {
-                    OnSettingsChanged = NotifyChanged,
-                    OnLayoutChanged = RefreshComponentLayout
-                };
+                typographyPanel = ComponentTypographyPanel.Build(NotifyChanged);
                 typographyPanel.LoadSettings(settings);
                 AddNode(typographyPanel);
             }
 
             if (needsVisuals && visualsPanel == null)
             {
-                visualsPanel = new ComponentVisualsPanel
-                {
-                    OnSettingsChanged = NotifyChanged,
-                    OnLayoutChanged = RefreshComponentLayout
-                };
+                visualsPanel = ComponentVisualsPanel.Build(NotifyChanged, RefreshComponentLayout);
                 visualsPanel.LoadSettings(settings);
                 AddNode(visualsPanel);
             }
@@ -250,14 +216,4 @@ public sealed class ComponentSettingsNode : CollapsingHeaderNode, ILayoutListNod
     }
 
     private int ChildOrder(NodeBase node) => node == basicsPanel ? 0 : node == typographyPanel ? 1 : node == visualsPanel ? 2 : 3;
-
-    private void SetButtonRowVisible(bool isVisible)
-    {
-        buttonRow.IsVisible = isVisible;
-
-        foreach (var child in buttonRow.Nodes)
-        {
-            child.IsVisible = isVisible;
-        }
-    }
 }

@@ -1,5 +1,5 @@
 using System;
-using KamiToolKit.Nodes;
+using KamiToolKit.UI.Nodes.Components;
 using Lumina.Text.ReadOnly;
 
 namespace NativeMeters.Nodes.Input;
@@ -14,7 +14,7 @@ public class LabeledTextInputNode : LabeledControlRowNode<TextInputNode>
     }
 
     public string? Placeholder {
-        get => ControlNode.PlaceholderString;
+        get => ControlNode.PlaceholderString.ToString();
         set => ControlNode.PlaceholderString = value;
     }
 

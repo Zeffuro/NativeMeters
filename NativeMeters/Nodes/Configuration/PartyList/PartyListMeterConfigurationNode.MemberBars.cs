@@ -1,7 +1,7 @@
 using System;
 using System.Linq;
 using System.Numerics;
-using KamiToolKit.Nodes;
+using KamiToolKit.UI.Nodes.Components;
 using NativeMeters.Localization;
 using NativeMeters.Configuration;
 using NativeMeters.Data.Stats;
@@ -12,17 +12,15 @@ namespace NativeMeters.Nodes.Configuration.PartyList;
 
 internal sealed partial class PartyListMeterConfigurationNode
 {
-    private CheckboxRowNode showMemberBarsToggle = null!;
-    private LabeledInputPairRowNode barOffsetRow = null!;
-    private LabeledInputPairRowNode barSizeRow = null!;
-    private LabeledNumericInputNode barOffsetXInput = null!;
-    private LabeledNumericInputNode barOffsetYInput = null!;
-    private LabeledNumericInputNode barWidthInput = null!;
-    private LabeledNumericInputNode barHeightInput = null!;
+    private CheckboxNode showMemberBarsToggle = null!;
+    private NumericInputNode barOffsetXInput = null!;
+    private NumericInputNode barOffsetYInput = null!;
+    private NumericInputNode barWidthInput = null!;
+    private NumericInputNode barHeightInput = null!;
     private LabeledEnumDropdownNode<ProgressBarType> barTypeDropdown = null!;
     private LabeledEnumDropdownNode<ProgressBarSizing> barSizingDropdown = null!;
     private LabeledDropdownNode barFillStatDropdown = null!;
-    private CheckboxRowNode barFillRightToLeftToggle = null!;
+    private CheckboxNode barFillRightToLeftToggle = null!;
     private LabeledEnumDropdownNode<ColorMode> barColorModeDropdown = null!;
     private LabeledEnumDropdownNode<ProgressBarColorTreatment> barColorTreatmentDropdown = null!;
     private ColorInputRow barColorInput = null!;
@@ -30,30 +28,6 @@ internal sealed partial class PartyListMeterConfigurationNode
 
     private void BuildMemberBarControls()
     {
-        showMemberBarsToggle = new CheckboxRowNode
-        {
-            Size = new Vector2(360.0f, CheckboxHeight),
-            IsVisible = true,
-            String = Loc.Get("PartyListShowBars"),
-            IsChecked = config.ShowMemberBars,
-            TextTooltip = Loc.Get("PartyListShowBarsHelp"),
-            OnClick = isChecked =>
-            {
-                config.ShowMemberBars = isChecked;
-                SaveAndUpdate();
-                ApplyEnabledState();
-            },
-        };
-
-        barOffsetRow = CreatePairedInputRow(Loc.Get("PartyListPosition"));
-        barSizeRow = CreatePairedInputRow(Loc.Get("PartyListSize"));
-        barOffsetXInput = CreateCompactNumericInput(Loc.Get("PartyListPosX"), config.BarOffsetX, -500, 500, value => config.BarOffsetX = value);
-        barOffsetYInput = CreateCompactNumericInput(Loc.Get("PartyListPosY"), config.BarOffsetY, -500, 500, value => config.BarOffsetY = value);
-        barWidthInput = CreateCompactNumericInput(Loc.Get("PartyListWidth"), config.BarWidth, 1, 500, value => config.BarWidth = value);
-        barHeightInput = CreateCompactNumericInput(Loc.Get("PartyListHeight"), config.BarHeight, 1, 100, value => config.BarHeight = value);
-        barOffsetRow.AddInputPair(barOffsetXInput, barOffsetYInput);
-        barSizeRow.AddInputPair(barWidthInput, barHeightInput);
-
         barTypeDropdown = new LabeledEnumDropdownNode<ProgressBarType>
         {
             ShowStepButtons = true,
@@ -65,7 +39,8 @@ internal sealed partial class PartyListMeterConfigurationNode
             {
                 config.BarType = value;
                 SaveAndUpdate();
-                if (!isLoading) ApplyEnabledState();
+                if (!isLoading)
+                    ApplyEnabledState();
             },
         };
 
@@ -94,19 +69,6 @@ internal sealed partial class PartyListMeterConfigurationNode
             OnOptionSelected = value =>
             {
                 config.BarFillStat = StatSelector.NormalizeStatSelector(value);
-                SaveAndUpdate();
-            },
-        };
-
-        barFillRightToLeftToggle = new CheckboxRowNode
-        {
-            Size = new Vector2(360.0f, CheckboxHeight),
-            IsVisible = true,
-            String = Loc.Get("PartyListFillLeft"),
-            IsChecked = config.BarFillRightToLeft,
-            OnClick = isChecked =>
-            {
-                config.BarFillRightToLeft = isChecked;
                 SaveAndUpdate();
             },
         };
@@ -140,50 +102,10 @@ internal sealed partial class PartyListMeterConfigurationNode
             },
         };
 
-        barColorInput = new ColorInputRow
-        {
-            Label = Loc.Get("PartyListBarColor"),
-            Size = new Vector2(Width, ControlHeight),
-            DefaultColor = new PartyListMeterSettings().BarColor,
-            CurrentColor = config.BarColor,
-            OnColorConfirmed = color =>
-            {
-                config.BarColor = color;
-                SaveAndUpdate();
-            },
-            OnColorCanceled = color =>
-            {
-                config.BarColor = color;
-                SaveAndUpdate();
-            },
-            OnColorPreviewed = color =>
-            {
-                config.BarColor = color;
-                System.PartyListMeterManager?.UpdateSettings();
-            },
-        };
+        barColorInput = CreateColorInput("PartyListBarColor", config.BarColor,
+            defaults.BarColor, color => config.BarColor = color);
 
-        barBackgroundColorInput = new ColorInputRow
-        {
-            Label = Loc.Get("PartyListBarBackground"),
-            Size = new Vector2(Width, ControlHeight),
-            DefaultColor = new PartyListMeterSettings().BarBackgroundColor,
-            CurrentColor = config.BarBackgroundColor,
-            OnColorConfirmed = color =>
-            {
-                config.BarBackgroundColor = color;
-                SaveAndUpdate();
-            },
-            OnColorCanceled = color =>
-            {
-                config.BarBackgroundColor = color;
-                SaveAndUpdate();
-            },
-            OnColorPreviewed = color =>
-            {
-                config.BarBackgroundColor = color;
-                System.PartyListMeterManager?.UpdateSettings();
-            },
-        };
+        barBackgroundColorInput = CreateColorInput("PartyListBarBackground", config.BarBackgroundColor,
+            defaults.BarBackgroundColor, color => config.BarBackgroundColor = color);
     }
 }

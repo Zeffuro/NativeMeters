@@ -1,10 +1,10 @@
 using System;
 using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.BaseTypes;
-using KamiToolKit.Enums;
-using KamiToolKit.Extensions;
-using KamiToolKit.Nodes;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.Core.Extensions;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Nodes;
 using NativeMeters.Configuration;
 using NativeMeters.Extensions;
 using NativeMeters.Models;

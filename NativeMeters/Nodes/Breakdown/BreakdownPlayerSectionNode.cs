@@ -3,27 +3,30 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Classes;
-using KamiToolKit.Nodes;
-using KamiToolKit.Nodes.Simplified;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Layout;
+using KamiToolKit.UI.Nodes.Parts;
+using KamiToolKit.UI.Nodes.Simplified;
 using NativeMeters.Configuration;
 using NativeMeters.Extensions;
 using NativeMeters.Localization;
 using NativeMeters.Models;
 using NativeMeters.Models.Breakdown;
+using NativeMeters.Nodes.Configuration;
 using NativeMeters.Services;
 using NativeMeters.Tags.Formatting;
 
 namespace NativeMeters.Nodes.Breakdown;
 
-public sealed class BreakdownPlayerSectionNode : LayoutListNode
+public sealed class BreakdownPlayerSectionNode : VerticalListNode
 {
     public const float RowIndent = 8.0f;
     private const float HeaderHeight = 50.0f;
     private static readonly NumericFormatter Formatter = new();
 
     public bool IsCollapsed { get; private set; } = true;
-    public bool FitWidth { get; set; }
     public Action<bool>? OnToggle { get; set; }
     public string CombatantKey { get; private set; } = string.Empty;
 
@@ -31,18 +34,17 @@ public sealed class BreakdownPlayerSectionNode : LayoutListNode
     private readonly CollisionNode headerCollisionNode;
     private readonly ImageNode toggleArrowNode;
     private readonly IconImageNode jobIconNode;
+    private readonly GridNode labels;
     private readonly TextNode headerNameText;
     private readonly TextNode primaryStatText;
     private readonly VerticalListNode bodyNode;
 
     private readonly List<BreakdownTableRowNode> rowPool = new();
-    private int visibleRowCount;
-    private BreakdownTableLayout? tableLayout;
+    private readonly BreakdownTableLayout tableLayout;
 
-    public unsafe BreakdownPlayerSectionNode()
+    public unsafe BreakdownPlayerSectionNode(BreakdownTableLayout tableLayout)
     {
-        ItemSpacing = 0.0f;
-
+        this.tableLayout = tableLayout;
         headerBackgroundNode = new SimpleNineGridNode
         {
             TexturePath = "ui/uld/ListItemB.tex",
@@ -66,26 +68,13 @@ public sealed class BreakdownPlayerSectionNode : LayoutListNode
         toggleArrowNode = new ImageNode
         {
             Position = new Vector2(3, 10),
-            PartId = (uint)(IsCollapsed ? 1 : 0)
+            PartId = (ushort)(IsCollapsed ? 1 : 0)
         };
         toggleArrowNode.AddPart([
             new Part { TexturePath = "ui/uld/ListItemB.tex", TextureCoordinates = new Vector2(24.0f, 0.0f), Size = new Vector2(24.0f, 24.0f) },
             new Part { TexturePath = "ui/uld/ListItemB.tex", TextureCoordinates = new Vector2(0.0f, 0.0f), Size = new Vector2(24.0f, 24.0f) },
         ]);
         toggleArrowNode.AttachNode(this);
-
-        headerNameText = new TextNode
-        {
-            Position = new Vector2(52, 5),
-            Size = new Vector2(240, 20),
-            FontSize = 14,
-            FontType = FontType.Axis,
-            TextFlags = TextFlags.Edge,
-            AlignmentType = AlignmentType.Left,
-            TextColor = new Vector4(1f, 1f, 1f, 1f),
-            IsVisible = true,
-        };
-        headerNameText.AttachNode(this);
 
         jobIconNode = new IconImageNode
         {
@@ -96,56 +85,51 @@ public sealed class BreakdownPlayerSectionNode : LayoutListNode
         };
         jobIconNode.AttachNode(this);
 
-        primaryStatText = new TextNode
-        {
-            Position = new Vector2(52, 25),
-            Size = new Vector2(240, 20),
-            FontSize = 12,
-            FontType = FontType.Axis,
-            TextFlags = TextFlags.Edge,
-            AlignmentType = AlignmentType.Left,
-            TextColor = new Vector4(0.8f, 0.8f, 0.8f, 1f),
-            IsVisible = true,
-        };
-        primaryStatText.AttachNode(this);
+        var header = new NodeBuilder<TwoLineGridNode>();
+        header.Text(string.Empty, out headerNameText, text =>
+            {
+                text.FontSize = 14;
+                text.TextFlags = TextFlags.Edge | TextFlags.Ellipsis;
+                text.AlignmentType = AlignmentType.Left;
+            })
+            .Text(string.Empty, out primaryStatText, text =>
+            {
+                text.FontSize = 12;
+                text.TextFlags = TextFlags.Edge | TextFlags.Ellipsis;
+                text.AlignmentType = AlignmentType.Left;
+                text.TextColor = new Vector4(0.8f, 0.8f, 0.8f, 1f);
+            });
+        labels = header.Build();
+        labels.Position = new Vector2(52, 5);
+        labels.Height = 40;
+        labels.AttachNode(this);
 
         bodyNode = new VerticalListNode
         {
+            LayoutFill = LayoutFill.Disabled,
+            StretchWidth = true,
             FitContents = true,
-            ItemSpacing = 1.0f,
+            ItemSpacing = 1,
             IsVisible = false,
         };
+        LayoutFill = LayoutFill.Disabled;
+        FirstItemSpacing = HeaderHeight;
+        Alignment = VerticalListAlignment.Right;
+        FitContents = true;
         AddNode(bodyNode);
     }
 
     private unsafe void OnClickEvent(AtkEventListener* thisPtr, AtkEventType eventType, int eventParam, AtkEvent* atkEvent, AtkEventData* atkEventData)
     {
         atkEvent->SetEventIsHandled();
-        ToggleCollapse();
+        OnToggle?.Invoke(IsCollapsed);
     }
 
-    private void ToggleCollapse()
-    {
-        SetCollapsed(!IsCollapsed);
-        OnToggle?.Invoke(!IsCollapsed);
-    }
-
-    public void SetCollapsed(bool isCollapsed, bool recalculate = true)
+    public void SetCollapsed(bool isCollapsed)
     {
         IsCollapsed = isCollapsed;
-        toggleArrowNode.PartId = (uint)(IsCollapsed ? 1 : 0);
+        toggleArrowNode.PartId = (ushort)(IsCollapsed ? 1 : 0);
         bodyNode.IsVisible = !IsCollapsed;
-
-        if (recalculate)
-        {
-            RecalculateBreakdownLayout();
-        }
-    }
-
-    public void InitializeLayout(BreakdownTableLayout layout)
-    {
-        if (tableLayout == layout) return;
-        tableLayout = layout;
     }
 
     public void SetData(Combatant combatant, BreakdownTab tab, double encounterDuration)
@@ -155,7 +139,7 @@ public sealed class BreakdownPlayerSectionNode : LayoutListNode
         headerNameText.TextColor = combatant.GetColor(ColorMode.Job);
 
         var iconId = combatant.GetIconId();
-        jobIconNode.IsVisible = iconId > 0;
+        LayoutVisibilityScope.SetVisible(jobIconNode, iconId > 0);
         if (iconId > 0) jobIconNode.IconId = iconId;
 
         switch (tab)
@@ -178,9 +162,12 @@ public sealed class BreakdownPlayerSectionNode : LayoutListNode
                 break;
         }
 
-        PopulateActions(combatant, tab);
-        bodyNode.IsVisible = !IsCollapsed;
-        RecalculateBreakdownLayout();
+        if (!IsCollapsed)
+        {
+            PopulateActions(combatant, tab);
+            bodyNode.UpdateLayout();
+        }
+        UpdateLayout();
     }
 
     public static string GetCombatantKey(Combatant combatant)
@@ -214,16 +201,13 @@ public sealed class BreakdownPlayerSectionNode : LayoutListNode
         {
             tableRowNode.IsVisible = false;
         }
-        visibleRowCount = 0;
 
-        if (tableLayout == null
-            || combatant.ActionBreakdownList == null || combatant.ActionBreakdownList.Count == 0)
+        if (combatant.ActionBreakdownList == null || combatant.ActionBreakdownList.Count == 0)
         {
             return;
         }
 
         bool isDamageMode = tab == BreakdownTab.Damage;
-        float rowWidth = Math.Max(0, Width - RowIndent);
 
         var actions = isDamageMode
             ? combatant.ActionBreakdownList.Where(a => a.TotalDamage > 0).OrderByDescending(a => a.TotalDamage).ToList()
@@ -235,13 +219,7 @@ public sealed class BreakdownPlayerSectionNode : LayoutListNode
 
         while (rowPool.Count < actions.Count)
         {
-            var row = new BreakdownTableRowNode
-            {
-                X = RowIndent,
-                Size = new Vector2(rowWidth, BreakdownTableRowNode.RowHeight),
-                IsVisible = false,
-            };
-            row.SetLayout(tableLayout);
+            var row = new BreakdownTableRowNode(tableLayout) { IsVisible = false };
             rowPool.Add(row);
             bodyNode.AddNode(row);
         }
@@ -250,72 +228,22 @@ public sealed class BreakdownPlayerSectionNode : LayoutListNode
         {
             var row = rowPool[i];
             row.IsVisible = true;
-            row.X = RowIndent;
-            row.Width = rowWidth;
 
             long val = isDamageMode ? actions[i].TotalDamage : actions[i].TotalHealing;
             double barPct = maxValue > 0 ? val * 100.0 / maxValue : 0;
             row.SetData(actions[i], isDamageMode, barPct);
         }
-
-        visibleRowCount = actions.Count;
     }
 
     protected override void OnSizeChanged()
     {
+        if (headerBackgroundNode.Width != Width)
+        {
+            headerBackgroundNode.Size = headerCollisionNode.Size = new Vector2(Width, HeaderHeight);
+            labels.Width = Math.Max(0, Width - labels.X - RowIndent);
+            bodyNode.Width = Math.Max(0, Width - RowIndent);
+        }
+
         base.OnSizeChanged();
-
-        if (headerBackgroundNode != null)
-        {
-            headerBackgroundNode.Size = new Vector2(Width, HeaderHeight);
-        }
-
-        if (headerCollisionNode != null)
-        {
-            headerCollisionNode.Size = new Vector2(Width, HeaderHeight);
-            headerCollisionNode.Position = Vector2.Zero;
-        }
-
-        if (primaryStatText == null) return;
-
-        headerNameText.Size = new Vector2(Math.Max(0, Width - 60), 20);
-        primaryStatText.Size = new Vector2(Math.Max(0, Width - 60), 20);
-        bodyNode.Width = Width;
-
-        float rowWidth = Math.Max(0, Width - RowIndent);
-        for (int i = 0; i < visibleRowCount && i < rowPool.Count; i++)
-        {
-            rowPool[i].X = RowIndent;
-            rowPool[i].Width = rowWidth;
-        }
-    }
-
-    protected override void OnRecalculateLayout()
-    {
-        if (IsCollapsed)
-        {
-            bodyNode.IsVisible = false;
-            Height = HeaderHeight;
-        }
-        else
-        {
-            bodyNode.IsVisible = true;
-            bodyNode.Y = HeaderHeight + ItemSpacing;
-            if (FitWidth)
-            {
-                bodyNode.Width = Width;
-            }
-            Height = HeaderHeight + ItemSpacing + bodyNode.Height;
-        }
-    }
-
-    protected override void OnRecalculateNavigation()
-    {
-    }
-
-    private void RecalculateBreakdownLayout()
-    {
-        bodyNode.RecalculateLayout();
-        RecalculateLayout();
     }
 }

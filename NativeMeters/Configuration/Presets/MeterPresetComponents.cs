@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Classes;
+using KamiToolKit.UI;
 using NativeMeters.Data.Stats;
 using NativeMeters.Models;
 using NativeMeters.Rendering;

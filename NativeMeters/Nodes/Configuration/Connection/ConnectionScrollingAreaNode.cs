@@ -1,49 +1,68 @@
-using KamiToolKit.Nodes;
+using KamiToolKit.Controls.Builders;
+using NativeMeters.Configuration.Persistence;
+using NativeMeters.Localization;
 using NativeMeters.Models;
-using NativeMeters.Nodes.Configuration;
-using NativeMeters.Nodes.LayoutNodes;
 
 namespace NativeMeters.Nodes.Configuration.Connection;
 
-public sealed class ConnectionScrollingAreaNode : ScrollingNode<VerticalListNode>
+public sealed class ConnectionScrollingAreaNode : ConfigurationScrollingAreaNode
 {
-    private const int FirstContentNavIndex = 6;
-
-    public int TabBarNavIndex { get; set; } = 2;
-
-    public ConnectionScrollingAreaNode()
+    public ConnectionScrollingAreaNode() : base(2)
     {
-        ContentNode.ItemSpacing = 10;
-        ContentNode.FitContents = true;
-        ContentNode.FitWidth = true;
+        ContentNode.ItemSpacing = ConfigurationLayout.SectionSpacing;
 
-        var internalParserNode = new InternalParserConfigurationNode
-        {
-            IsVisible = System.Config.ConnectionSettings.SelectedConnectionType == ConnectionType.Internal,
-        };
+        var useInternal = System.Config.ConnectionSettings.SelectedConnectionType == ConnectionType.Internal;
+        var logging = BuildLogging();
+        var parser = InternalParserConfigurationNode.Build();
+        logging.IsVisible = !useInternal;
+        parser.IsVisible = useInternal;
 
-        var connectionNode = new ConnectionConfigurationNode
+        var connectionNode = ConnectionConfigurationNode.Build(type =>
         {
-            OnConnectionTypeChanged = type =>
+            logging.IsVisible = type != ConnectionType.Internal;
+            parser.IsVisible = type == ConnectionType.Internal;
+            UpdateLayout();
+        });
+
+        ContentNode.AddNode([connectionNode, logging, parser]);
+    }
+
+    private static IndentedListNode BuildLogging()
+    {
+        var config = System.Config.ConnectionSettings;
+        var intervalRow = ConfigurationRowNode.Create(Loc.Get("ConnectionInterval"), 180, 190);
+        intervalRow.InputInt(config.AutoReconnectInterval, 1, 60, value =>
+        {
+            config.AutoReconnectInterval = value;
+            ConfigRepository.Save(System.Config);
+        }, out var interval);
+        var row = intervalRow.Build();
+        SetIntervalEnabled(config.AutoReconnect);
+
+        var builder = new NodeBuilder<IndentedListNode>();
+        var list = builder.Build();
+        list.ItemSpacing = 2;
+        builder.CategoryLabel(Loc.Get("ConnectionLogging"), out var heading);
+        heading.Height = 18;
+        list.AddTab(1);
+        builder.Checkbox(Loc.Get("ConnectionAutoReconnect"), config.AutoReconnect, value =>
             {
-                internalParserNode.IsVisible = type == ConnectionType.Internal;
-                RecalculateSizes();
-            }
-        };
+                config.AutoReconnect = value;
+                SetIntervalEnabled(value);
+                ConfigRepository.Save(System.Config);
+            })
+            .AddNode(row)
+            .Checkbox(Loc.Get("ConnectionLogErrors"), config.LogConnectionErrors, value =>
+            {
+                config.LogConnectionErrors = value;
+                ConfigRepository.Save(System.Config);
+            });
+        return list;
 
-        ContentNode.AddNode([connectionNode, internalParserNode]);
-        RecalculateConfigurationLayout();
-    }
-
-    protected override void OnSizeChanged()
-    {
-        using var layoutVisibility = new LayoutVisibilityScope(ContentNode);
-        base.OnSizeChanged();
-        RecalculateConfigurationLayout();
-    }
-
-    private void RecalculateConfigurationLayout()
-    {
-        ConfigurationNavigation.Apply(ContentNode, FirstContentNavIndex, TabBarNavIndex, TabBarNavIndex);
+        void SetIntervalEnabled(bool enabled)
+        {
+            interval.IsEnabled = enabled;
+            row.Alpha = enabled ? 1.0f : 0.45f;
+        }
     }
 }

@@ -2,8 +2,8 @@ using System.Drawing;
 using System.IO;
 using System.Numerics;
 using Dalamud.Interface;
-using KamiToolKit.Enums;
-using KamiToolKit.Nodes;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.UI.Nodes;
 using NativeMeters.Services;
 
 namespace NativeMeters.Nodes.Color;
@@ -14,8 +14,11 @@ public class ColorPreviewNode : ResNode
     private readonly ImGuiImageNode alphaLayer;
     private readonly ColorImageNode colorForeground;
 
-    public ColorPreviewNode()
+    private readonly float padding;
+
+    public ColorPreviewNode(float padding)
     {
+        this.padding = padding;
         base.Size = new Vector2(64, 64);
 
         colorBackground = new ColorImageNode
@@ -78,22 +81,12 @@ public class ColorPreviewNode : ResNode
 
     private void UpdateLayout()
     {
-        const float backgroundPadding = 6f;
-        const float alphaPadding = 8f;
-        const float foregroundPadding = 8f;
-
-        var bgSize = base.Size - new Vector2(backgroundPadding * 2f);
-        var alphaSize = base.Size - new Vector2(alphaPadding * 2f);
-        var fgSize = base.Size - new Vector2(foregroundPadding * 2f);
-
-        colorBackground.Size = bgSize;
-        colorBackground.Position = new Vector2(backgroundPadding, backgroundPadding);
-
-        alphaLayer.Size = alphaSize;
-        alphaLayer.Position = new Vector2(alphaPadding, alphaPadding);
-
-        colorForeground.Size = fgSize;
-        colorForeground.Position = new Vector2(foregroundPadding, foregroundPadding);
+        var inset = new Vector2(padding);
+        var innerInset = inset + new Vector2(2);
+        colorBackground.Position = inset;
+        colorBackground.Size = Vector2.Max(Vector2.Zero, base.Size - inset * 2);
+        alphaLayer.Position = colorForeground.Position = innerInset;
+        alphaLayer.Size = colorForeground.Size = Vector2.Max(Vector2.Zero, base.Size - innerInset * 2);
     }
 
     private static string GetAlphaTexturePath()

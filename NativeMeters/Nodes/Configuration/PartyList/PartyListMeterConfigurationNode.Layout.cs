@@ -1,191 +1,244 @@
 using System;
 using System.Numerics;
-using KamiToolKit.Enums;
-using KamiToolKit.Nodes;
-using NativeMeters.Nodes.Input;
+using FFXIVClientStructs.FFXIV.Component.GUI;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Components;
+using KamiToolKit.UI.Nodes.Layout;
+using NativeMeters.Configuration;
+using NativeMeters.Localization;
+using NativeMeters.Nodes.Color;
 using NativeMeters.Tags;
 
 namespace NativeMeters.Nodes.Configuration.PartyList;
 
 internal sealed partial class PartyListMeterConfigurationNode
 {
-    private const float CompactInputControlWidth = 82.0f;
-    private const float CompactLabelWidth = 64.0f;
-
-    private static CircleButtonNode CreateFormatHelpButton()
-        => new()
+    private ColorInputRow CreateColorInput(string key, Vector4 current, Vector4 fallback, Action<Vector4> set)
+    {
+        return new ColorInputRow
         {
-            Icon = CircleButtonIcon.QuestionMark,
-            Size = new Vector2(FormatButtonSize),
-            Y = (FormatRowHeight - FormatButtonSize) / 2.0f,
-            TextTooltip = TagFormatHelp.ComponentTooltip,
-        };
-
-    private static CircleButtonNode CreateTagBrowserButton(Action onClick)
-        => new()
-        {
-            Icon = CircleButtonIcon.MagnifyingGlass,
-            Size = new Vector2(FormatButtonSize),
-            Y = (FormatRowHeight - FormatButtonSize) / 2.0f,
-            OnClick = onClick,
-        };
-
-    private LabeledNumericInputNode CreateNumericInput(
-        string label,
-        int value,
-        int min,
-        int max,
-        Action<int> applyValue)
-        => new()
-        {
-            Size = new Vector2(360, ControlHeight),
-            LabelText = label,
-            Min = min,
-            Max = max,
-            Value = value,
-            OnValueUpdate = newValue =>
+            Label = Loc.Get(key),
+            CurrentColor = current,
+            DefaultColor = fallback,
+            Size = new Vector2(Width, ControlHeight),
+            OnColorConfirmed = SaveColor,
+            OnColorCanceled = SaveColor,
+            OnColorPreviewed = color =>
             {
-                applyValue(newValue);
-                SaveAndUpdate();
+                set(color);
+                System.PartyListMeterManager?.UpdateSettings();
             },
         };
 
-    private static LabeledInputPairRowNode CreatePairedInputRow(string label)
-        => new()
+        void SaveColor(Vector4 color)
         {
-            Size = new Vector2(360, ControlHeight),
-            LabelText = label,
-            MaximumControlWidth = float.PositiveInfinity,
-        };
+            set(color);
+            SaveAndUpdate();
+        }
+    }
 
-    private LabeledNumericInputNode CreateCompactNumericInput(
-        string label,
-        int value,
-        int min,
-        int max,
-        Action<int> applyValue)
+    private void AddSections(NodeBuilder builder)
     {
-        var input = CreateNumericInput(label, value, min, max, applyValue);
-        input.LabelWidth = CompactLabelWidth;
-        input.ControlSpacing = 4.0f;
-        input.MaximumControlWidth = CompactInputControlWidth;
-        input.Size = new Vector2(GetCompactNumericInputWidth(input), ControlHeight);
+        TabStep = 1;
+        enabledToggle = Toggle("GeneralEnabled", config.Enabled,
+            value => config.Enabled = value, "PartyListEnableHelp", true);
 
+        Section(MeterComponentType.MenuButton.GetDisplayName());
+        menuToggle = Toggle("PartyListShowMenu", config.ShowContextMenuButton,
+            value => config.ShowContextMenuButton = value, refresh: true);
+        builder.AddNode(buttonActionDropdown)
+            .AddNode(menuIconDropdown)
+            .AddNode(menuSideDropdown);
+
+        var opacity = ConfigurationRowNode.Create(Loc.Get("PartyListMenuOpacity"), 240);
+        opacity.IntSlider(config.MenuOpacity, 0, 100, value =>
+        {
+            config.MenuOpacity = value;
+            SaveAndUpdate();
+        }, out menuOpacity, slider =>
+        {
+            slider.Size = new Vector2(240, 20);
+            slider.Y = 2;
+            slider.Step = 1;
+        });
+        builder.AddNode(opacity.Build());
+        (menuOffsetXInput, menuOffsetYInput) = PositionInputs("PartyListMenuOffset",
+            config.MenuOffsetX, config.MenuOffsetY, x => config.MenuOffsetX = x, y => config.MenuOffsetY = y);
+        menuOnTextToggle = Toggle("PartyListMenuOnText", config.OpenMenuOnText,
+            value => config.OpenMenuOnText = value);
+
+        Section(Loc.Get("PartyListMemberText"));
+        showSelfToggle = Toggle("PartyListShowSelf", config.ShowSelf, value => config.ShowSelf = value);
+        showPartyToggle = Toggle("PartyListShowMembers", config.ShowPartyMembers,
+            value => config.ShowPartyMembers = value);
+        hideWhenNoDataToggle = Toggle("PartyListHideEmpty", config.HideWhenNoCombatData,
+            value => config.HideWhenNoCombatData = value);
+        formatInput = FormatRow("PartyListFormat", config.MemberFormat,
+            "[dps:c.1]", text => config.MemberFormat = text);
+        builder.AddNode(anchorDropdown);
+        (offsetXInput, offsetYInput) = PositionInputs("PartyListPosition", config.OffsetX, config.OffsetY,
+            x => config.OffsetX = x, y => config.OffsetY = y);
+        (widthInput, heightInput) = SizeInputs(config.Width, config.Height,
+            w => config.Width = w, h => config.Height = h);
+        builder.AddNode(memberAlignmentDropdown);
+
+        Section(Loc.Get("PartyListTopMember"));
+        highlightTopMemberToggle = Toggle("PartyListHighlightTop", config.HighlightTopMember,
+            value => config.HighlightTopMember = value, "PartyListHighlightTopHelp", true);
+        builder.AddNode(topMemberStatDropdown);
+        topMemberFormatInput = FormatRow("PartyListTopFormat",
+            config.TopMemberFormat, "[dps:c.1]", text => config.TopMemberFormat = text);
+        builder.AddNode(topMemberTextColorInput);
+
+        Section(Loc.Get("PartyListMemberBar"));
+        showMemberBarsToggle = Toggle("PartyListShowBars", config.ShowMemberBars,
+            value => config.ShowMemberBars = value, "PartyListShowBarsHelp", true);
+        builder.AddNode(barTypeDropdown)
+            .AddNode(barSizingDropdown)
+            .AddNode(barFillStatDropdown);
+        barFillRightToLeftToggle = Toggle("PartyListFillLeft", config.BarFillRightToLeft,
+            value => config.BarFillRightToLeft = value);
+        builder.Spacer(12)
+            .AddNode(barColorModeDropdown)
+            .AddNode(barColorTreatmentDropdown)
+            .AddNode(barColorInput)
+            .AddNode(barBackgroundColorInput)
+            .Spacer(4);
+        (barWidthInput, barHeightInput) = SizeInputs(config.BarWidth, config.BarHeight,
+            w => config.BarWidth = w, h => config.BarHeight = h);
+        (barOffsetXInput, barOffsetYInput) = PositionInputs("PartyListPosition", config.BarOffsetX, config.BarOffsetY,
+            x => config.BarOffsetX = x, y => config.BarOffsetY = y);
+
+        Section(Loc.Get("PartyListRaidDps"));
+        showRaidDpsToggle = Toggle("PartyListShowRaid", config.ShowRaidDps,
+            value => config.ShowRaidDps = value, "PartyListRaidHelp", true);
+        raidFormatInput = FormatRow("PartyListRaidFormat",
+            config.RaidDpsFormat, "[encdps:c.1]", text => config.RaidDpsFormat = text);
+        (raidOffsetXInput, raidOffsetYInput) = PositionInputs("PartyListPosition",
+            config.RaidOffsetX, config.RaidOffsetY, x => config.RaidOffsetX = x, y => config.RaidOffsetY = y);
+        (raidWidthInput, raidHeightInput) = SizeInputs(config.RaidWidth, config.RaidHeight,
+            w => config.RaidWidth = w, h => config.RaidHeight = h);
+        builder.AddNode(raidAlignmentDropdown);
+        raidFontSizeInput = FontSizeInput("PartyListRaidFontSize", config.RaidFontSize,
+            value => config.RaidFontSize = value);
+        builder.AddNode(raidFontTypeDropdown)
+            .AddNode(raidTextFlagsInput)
+            .AddNode(raidTextColorInput)
+            .AddNode(raidOutlineColorInput);
+
+        Section(Loc.Get("PartyListMemberStyle"));
+        fontSizeInput = FontSizeInput("PartyListFontSize", config.FontSize, value => config.FontSize = value);
+        builder.AddNode(fontTypeDropdown)
+            .AddNode(textFlagsInput)
+            .AddNode(textColorInput)
+            .AddNode(outlineColorInput);
+        TabStep = 0;
+
+        void Section(string title)
+        {
+            TabStep = 0;
+            builder.Spacer(ConfigurationLayout.SectionSpacing).CategoryLabel(title, out var heading);
+            heading.Height = 18;
+            TabStep = 1;
+        }
+
+        CheckboxNode Toggle(string key, bool current, Action<bool> set, string? tooltip = null, bool refresh = false)
+        {
+            builder.Checkbox(Loc.Get(key), current, value =>
+            {
+                set(value);
+                SaveAndUpdate();
+                if (refresh && !isLoading)
+                    ApplyEnabledState();
+            }, out var checkbox);
+
+            if (tooltip != null)
+                checkbox.TextTooltip = Loc.Get(tooltip);
+
+            return checkbox;
+        }
+
+        TextInputNode FormatRow(string key, string value, string placeholder, Action<string> set)
+        {
+            var row = ConfigurationRowNode.Create(Loc.Get(key), height: ConfigurationLayout.TextInputHeight);
+            row.InputText(static _ => { }, out var input, value, node =>
+            {
+                node.Width = 360;
+                node.PlaceholderString = placeholder;
+                node.OnInputComplete = text =>
+                {
+                    set(text.ToString());
+                    SaveAndUpdate();
+                };
+            });
+            row.Spacer(2)
+                .CircleButton(CircleButtonIcon.QuestionMark, static () => { }, out var help, button =>
+                {
+                    button.Size = new Vector2(FormatButtonSize);
+                    button.Y = (ConfigurationLayout.TextInputHeight - FormatButtonSize) / 2;
+                    button.TextTooltip = TagFormatHelp.ComponentTooltip;
+                })
+                .Spacer(2)
+                .CircleButton(CircleButtonIcon.MagnifyingGlass, () => OpenTagPicker(input), out var browse);
+            browse.Size = help.Size;
+            browse.Y = help.Y;
+            builder.AddNode(row.Build());
+            return input;
+        }
+
+        NumericInputNode FontSizeInput(string key, uint current, Action<uint> set)
+        {
+            var row = ConfigurationRowNode.Create(Loc.Get(key), 180);
+            var input = Number(row, (int)current, 6, 72, value => set((uint)value), 180);
+            builder.AddNode(row.Build());
+            return input;
+        }
+
+        (NumericInputNode, NumericInputNode) PositionInputs(
+            string key, int x, int y, Action<int> setX, Action<int> setY)
+        {
+            var row = Row(key);
+            var first = Number(row.AddNode(Label("PartyListPosX", 64)).Spacer(4), x, -500, 500, setX);
+            var second = Number(row.Spacer(6).AddNode(Label("PartyListPosY", 64)).Spacer(4), y, -500, 500, setY);
+            builder.AddNode(row.Build());
+            return (first, second);
+        }
+
+        (NumericInputNode, NumericInputNode) SizeInputs(
+            int width, int height, Action<int> setWidth, Action<int> setHeight)
+        {
+            var row = Row("PartyListSize");
+            var first = Number(row.AddNode(Label("PartyListWidth", 64)).Spacer(4), width, 1, 500, setWidth);
+            var second = Number(row.Spacer(6).AddNode(Label("PartyListHeight", 64)).Spacer(4), height, 1, 100, setHeight);
+            builder.AddNode(row.Build());
+            return (first, second);
+        }
+    }
+
+    private NumericInputNode Number(NodeBuilder row, int value, int min, int max, Action<int> set, float width = 82)
+    {
+        row.InputInt(value, min, max, next =>
+        {
+            set(next);
+            SaveAndUpdate();
+        }, out var input, node => node.Size = new Vector2(width, ControlHeight));
         return input;
     }
 
-    protected override void OnSizeChanged()
+    private static NodeBuilder<HorizontalListNode> Row(string key, float height = ControlHeight)
     {
-        base.OnSizeChanged();
-        UpdateFormatRowLayouts();
-        UpdatePairedInputRowLayouts();
+        var row = new NodeBuilder<HorizontalListNode>();
+        row.Build().Height = height;
+        row.AddNode(Label(key, ConfigurationLayout.StandardLabelWidth, height)).Spacer(8);
+        return row;
     }
 
-    private void UpdateFormatRowLayouts()
+    private static LabelTextNode Label(string key, float width, float height = ControlHeight) => new()
     {
-        if (formatRow == null
-            || formatInput == null
-            || formatHelpButton == null
-            || browseTagButton == null
-            || topMemberFormatRow == null
-            || topMemberFormatInput == null
-            || topMemberFormatHelpButton == null
-            || topMemberBrowseTagButton == null
-            || raidFormatRow == null
-            || raidFormatInput == null
-            || raidFormatHelpButton == null
-            || raidBrowseTagButton == null)
-        {
-            return;
-        }
-
-        UpdateFormatRowLayout(formatRow, formatInput, formatHelpButton, browseTagButton);
-        UpdateFormatRowLayout(topMemberFormatRow, topMemberFormatInput, topMemberFormatHelpButton, topMemberBrowseTagButton);
-        UpdateFormatRowLayout(raidFormatRow, raidFormatInput, raidFormatHelpButton, raidBrowseTagButton);
-    }
-
-    private void UpdatePairedInputRowLayouts()
-    {
-        if (memberOffsetRow == null
-            || memberSizeRow == null
-            || barOffsetRow == null
-            || barSizeRow == null
-            || raidOffsetRow == null
-            || raidSizeRow == null)
-        {
-            return;
-        }
-
-        UpdatePairedInputRowLayout(memberOffsetRow, offsetXInput, offsetYInput);
-        UpdatePairedInputRowLayout(memberSizeRow, widthInput, heightInput);
-        UpdatePairedInputRowLayout(barOffsetRow, barOffsetXInput, barOffsetYInput);
-        UpdatePairedInputRowLayout(barSizeRow, barWidthInput, barHeightInput);
-        UpdatePairedInputRowLayout(raidOffsetRow, raidOffsetXInput, raidOffsetYInput);
-        UpdatePairedInputRowLayout(raidSizeRow, raidWidthInput, raidHeightInput);
-    }
-
-    private static void UpdatePairedInputRowLayout(
-        LabeledInputPairRowNode row,
-        LabeledNumericInputNode firstInput,
-        LabeledNumericInputNode secondInput)
-    {
-        row.Height = ControlHeight;
-
-        var availableWidth = Math.Max(0.0f, row.InputRow.Width - row.InputRow.ItemSpacing);
-        var firstInputWidth = GetCompactNumericInputWidth(firstInput);
-        var secondInputWidth = GetCompactNumericInputWidth(secondInput);
-
-        if (firstInputWidth + secondInputWidth > availableWidth)
-        {
-            firstInputWidth = Math.Max(0.0f, availableWidth / 2.0f);
-            secondInputWidth = firstInputWidth;
-        }
-
-        firstInput.Size = new Vector2(firstInputWidth, ControlHeight);
-        secondInput.Size = new Vector2(secondInputWidth, ControlHeight);
-        row.InputRow.RecalculateLayout();
-    }
-
-    private static float GetCompactNumericInputWidth(LabeledNumericInputNode input)
-        => input.LabelWidth + input.ControlSpacing + input.MaximumControlWidth;
-
-    private static void UpdateFormatRowLayout(
-        HorizontalListNode row,
-        LabeledTextInputNode input,
-        CircleButtonNode helpButton,
-        CircleButtonNode browseButton)
-    {
-        row.Height = FormatRowHeight;
-        helpButton.Size = new Vector2(FormatButtonSize);
-        browseButton.Size = new Vector2(FormatButtonSize);
-        helpButton.Y = (FormatRowHeight - FormatButtonSize) / 2.0f;
-        browseButton.Y = (FormatRowHeight - FormatButtonSize) / 2.0f;
-
-        var rowWidth = Math.Max(0.0f, row.Width);
-        var buttonWidth = helpButton.Width + browseButton.Width + row.ItemSpacing * 2.0f;
-        var maxInputWidth = Math.Max(0.0f, rowWidth - buttonWidth);
-        var preferredInputWidth = input.LabelWidth + input.ControlSpacing + input.MaximumControlWidth;
-
-        input.Size = new Vector2(Math.Min(maxInputWidth, preferredInputWidth), FormatRowHeight);
-        row.RecalculateLayout();
-    }
-
-    private sealed class LabeledInputPairRowNode : LabeledControlRowNode<HorizontalListNode>
-    {
-        public LabeledInputPairRowNode() : base(new HorizontalListNode
-        {
-            ItemSpacing = 6.0f,
-            FitHeight = true,
-        })
-        {
-        }
-
-        public HorizontalListNode InputRow => ControlNode;
-
-        public void AddInputPair(LabeledNumericInputNode firstInput, LabeledNumericInputNode secondInput)
-        {
-            ControlNode.AddNode(firstInput);
-            ControlNode.AddNode(secondInput);
-        }
-    }
+        Size = new Vector2(width, height),
+        TextFlags = TextFlags.Ellipsis,
+        String = Loc.Get(key),
+    };
 }

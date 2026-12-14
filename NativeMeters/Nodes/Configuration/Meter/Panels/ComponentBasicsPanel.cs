@@ -1,259 +1,198 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using KamiToolKit.BaseTypes;
-using KamiToolKit.Enums;
-using KamiToolKit.Nodes;
+using FFXIVClientStructs.FFXIV.Component.GUI;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Components;
+using KamiToolKit.UI.Nodes.Layout;
 using NativeMeters.Configuration;
 using NativeMeters.Data.Stats;
+using NativeMeters.Localization;
 using NativeMeters.Models;
 using NativeMeters.Nodes.Configuration.Meter.Search;
 using NativeMeters.Services;
 using NativeMeters.Tags;
-using NativeMeters.Localization;
 
 namespace NativeMeters.Nodes.Configuration.Meter.Panels;
 
 public sealed class ComponentBasicsPanel : VerticalListNode
 {
-    private const float InputHeight = 28.0f;
-    private const float RowHeight = 30.0f;
-    private const float ButtonSize = 24.0f;
+    public override IEnumerable<NodeBase> NavigationChildren => base.NavigationChildren.Where(LayoutVisibilityScope.IsShown);
 
     private ComponentSettings? settings;
+    private TextInputNode name = null!;
+    private ConfigurationRowNode sourceRow = null!;
+    private TextInputNode source = null!;
+    private ComponentStringDropdownRowNode barStat = null!;
+    private ComponentEnumDropdownRowNode<JobIconType> jobIconType = null!;
+    private ConfigurationRowNode actionRow = null!;
+    private DropDownNode<MeterButtonAction> buttonAction = null!;
+    private ConfigurationRowNode assetRow = null!;
+    private DropDownNode<MeterAsset> asset = null!;
+    private ConfigurationRowNode iconRow = null!;
+    private NumericInputNode iconId = null!;
+    private NumericInputNode positionX = null!;
+    private NumericInputNode positionY = null!;
+    private NumericInputNode widthInput = null!;
+    private NumericInputNode heightInput = null!;
+    private NumericInputNode zIndex = null!;
 
-    private readonly ComponentTextInputRowNode nameInput;
-    private readonly HorizontalListNode sourceRow;
-    private readonly ComponentTextInputRowNode sourceInput;
-    private readonly CircleButtonNode formatHelpButton;
-    private readonly CircleButtonNode browseTagButton;
-    private readonly ComponentStringDropdownRowNode barStatDropdown;
-    private readonly ComponentEnumDropdownRowNode<JobIconType> jobIconTypeEnumDropdown;
-    private readonly ComponentEnumDropdownRowNode<MeterButtonAction> buttonActionDropdown;
-    private readonly ComponentEnumDropdownRowNode<MeterAsset> assetDropdown;
-
-    private readonly HorizontalListNode iconRow;
-    private readonly ComponentNumericInputRowNode iconIdInput;
-    private readonly CircleButtonNode browseIconButton;
-
-    private readonly HorizontalListNode posRow;
-    private readonly ComponentNumericInputRowNode posXInput;
-    private readonly ComponentNumericInputRowNode posYInput;
-    private readonly HorizontalListNode sizeRow;
-    private readonly ComponentNumericInputRowNode widthInput;
-    private readonly ComponentNumericInputRowNode heightInput;
-    private readonly ComponentNumericInputRowNode zIndexInput;
-
-    public Action? OnSettingsChanged { get; set; }
-    public Action<string>? OnNameChanged { get; set; }
-    public Action? OnLayoutChanged { get; set; }
-
-    private bool isLoading;
     private bool isDisposed;
-    private float? lastChildWidth;
-
     private Action<string>? currentTagInsertAction;
     private Action<TagInfo>? currentTagSelectionAction;
     private Action<uint>? currentIconSelectionAction;
 
-    public ComponentBasicsPanel()
+    internal static ComponentBasicsPanel Build(Action changed, Action<string> renamed)
     {
-        FitContents = true;
-        ItemSpacing = 4.0f;
+        var builder = new NodeBuilder<ComponentBasicsPanel>();
+        var panel = builder.Build();
+        panel.FitContents = true;
+        panel.ItemSpacing = 2;
 
-        var tagTooltip = TagFormatHelp.ComponentTooltip;
-
-        nameInput = new ComponentTextInputRowNode
+        var name = Row("ComponentDisplayName", ConfigurationLayout.TextInputHeight);
+        name.InputText(static _ => { }, out panel.name, configure: input =>
         {
-            LabelText = Loc.Get("ComponentDisplayName"),
-            Size = new Vector2(Width, InputHeight),
-            OnInputComplete = val =>
+            input.OnInputComplete = text =>
             {
-                if (settings == null) return;
-                settings.Name = val.ToString();
-                OnNameChanged?.Invoke(val.ToString());
-                OnSettingsChanged?.Invoke();
-            }
-        };
+                if (panel.settings == null) return;
+                panel.settings.Name = text.ToString();
+                renamed(panel.settings.Name);
+                changed();
+            };
+        });
 
-        sourceRow = new HorizontalListNode { Size = new Vector2(Width, RowHeight), ItemSpacing = 2.0f };
-
-        sourceInput = new ComponentTextInputRowNode
-        {
-            LabelText = Loc.Get("ComponentFormatString"),
-            Size = new Vector2(0, InputHeight),
-            Placeholder = "[name] [dps]",
-            OnInputComplete = val =>
+        var format = Row("ComponentFormatString", ConfigurationLayout.TextInputHeight);
+        format.InputText(static _ => { }, out panel.source, configure: input =>
             {
-                if (settings == null) return;
-                settings.DataSource = val.ToString();
-                OnSettingsChanged?.Invoke();
-            }
-        };
+                input.PlaceholderString = "[name] [dps]";
+                input.OnInputComplete = text =>
+                {
+                    if (panel.settings == null) return;
+                    panel.settings.DataSource = text.ToString();
+                    changed();
+                };
+            })
+            .Spacer(2).CircleButton(CircleButtonIcon.QuestionMark, static () => { }, out var help)
+            .Spacer(2).CircleButton(CircleButtonIcon.MagnifyingGlass, panel.OpenTagPicker, out var browse);
+        help.TextTooltip = TagFormatHelp.ComponentTooltip;
+        help.Size = browse.Size = new Vector2(20);
+        help.Y = browse.Y = (ConfigurationLayout.TextInputHeight - help.Height) / 2;
+        panel.sourceRow = format.Build();
 
-        formatHelpButton = new CircleButtonNode
+        panel.barStat = new ComponentStringDropdownRowNode
         {
-            Icon = CircleButtonIcon.QuestionMark,
-            Size = new Vector2(ButtonSize),
-            Y = (RowHeight - ButtonSize) / 2.0f,
-            TextTooltip = tagTooltip,
-        };
-
-        browseTagButton = new CircleButtonNode()
-        {
-            Icon = CircleButtonIcon.MagnifyingGlass,
-            Size = new Vector2(ButtonSize),
-            Y = (RowHeight - ButtonSize) / 2.0f,
-            OnClick = OpenTagPicker
-        };
-
-        sourceRow.AddNode([sourceInput, formatHelpButton, browseTagButton]);
-
-        barStatDropdown = new ComponentStringDropdownRowNode
-        {
-            ShowStepButtons = true,
             LabelText = Loc.Get("ComponentFillStat"),
-            Size = new Vector2(Width, InputHeight),
             GetOptionLabel = Loc.StatLabel,
             Options = StatSelector.GetAvailableStatSelectors(),
-            OnOptionSelected = val =>
+            OnOptionSelected = value =>
             {
-                if (settings == null) return;
-                settings.DataSource = val;
-                OnSettingsChanged?.Invoke();
-            }
+                panel.settings?.DataSource = value;
+                changed();
+            },
         };
-
-        jobIconTypeEnumDropdown = new ComponentEnumDropdownRowNode<JobIconType>
+        panel.jobIconType = new ComponentEnumDropdownRowNode<JobIconType>
         {
-            ShowStepButtons = true,
             LabelText = Loc.Get("ComponentIconStyle"),
-            Size = new Vector2(Width, InputHeight),
-            Options = Enum.GetValues<JobIconType>().ToList(),
-            OnOptionSelected = val =>
+            Options = [.. Enum.GetValues<JobIconType>()],
+            OnOptionSelected = value =>
             {
-                settings?.JobIconType = val;
-                OnSettingsChanged?.Invoke();
-            }
-        };
-
-        buttonActionDropdown = new ComponentEnumDropdownRowNode<MeterButtonAction>
-        {
-            LabelText = Loc.Get("ComponentButtonAction"),
-            Size = new Vector2(Width, InputHeight),
-            Options = Enum.GetValues<MeterButtonAction>().ToList(),
-            OnOptionSelected = val =>
-            {
-                if (settings == null || isLoading) return;
-                settings.ButtonAction = val;
-                OnSettingsChanged?.Invoke();
-            }
-        };
-
-        assetDropdown = new ComponentEnumDropdownRowNode<MeterAsset>
-        {
-            LabelText = Loc.Get("ComponentAsset"),
-            Size = new Vector2(Width, InputHeight),
-            Options = Enum.GetValues<MeterAsset>().ToList(),
-            OnOptionSelected = val =>
-            {
-                if (settings == null || isLoading) return;
-                settings.Asset = val;
-                OnSettingsChanged?.Invoke();
-            }
-        };
-
-        iconIdInput = new ComponentNumericInputRowNode
-        {
-            LabelText = Loc.Get("ComponentIconId"),
-            Size = new Vector2(200, InputHeight),
-            OnValueUpdate = val =>
-            {
-                if (settings == null || isLoading) return;
-                settings.IconId = (uint)val;
-                OnSettingsChanged?.Invoke();
-            }
-        };
-
-        browseIconButton = new CircleButtonNode()
-        {
-            Icon = CircleButtonIcon.MagnifyingGlass,
-            Size = new Vector2(InputHeight, InputHeight),
-            OnClick = OpenIconPicker
-        };
-
-        iconRow = new HorizontalListNode { Size = new Vector2(Width, RowHeight), ItemSpacing = 8.0f };
-        iconRow.AddNode([iconIdInput, browseIconButton]);
-
-        posRow = new HorizontalListNode { Size = new Vector2(Width, RowHeight), ItemSpacing = 8.0f };
-        posXInput = new ComponentNumericInputRowNode
-        {
-            LabelText = Loc.Get("ComponentPositionX"),
-            Size = new Vector2(166, InputHeight),
-            Step = 10,
-            Min = -100,
-            Max = 1000,
-            OnValueUpdate = val =>
-            {
-                if (settings == null || isLoading) return;
-                settings.Position = settings.Position with { X = val };
-                OnSettingsChanged?.Invoke();
-            }
-        };
-        posYInput = new ComponentNumericInputRowNode
-        {
-            LabelText = Loc.Get("ComponentPositionY"),
-            Size = new Vector2(166, InputHeight),
-            Step = 10,
-            Min = -100,
-            Max = 1000,
-            OnValueUpdate = val =>
-            {
-                if (settings == null || isLoading) return;
-                settings.Position = settings.Position with { Y = val };
-                OnSettingsChanged?.Invoke();
-            }
-        };
-        posRow.AddNode([posXInput, posYInput]);
-
-        sizeRow = new HorizontalListNode { Size = new Vector2(Width, RowHeight), ItemSpacing = 8.0f };
-        widthInput = new ComponentNumericInputRowNode
-        {
-            LabelText = Loc.Get("ComponentWidth"),
-            Size = new Vector2(166, InputHeight),
-            OnValueUpdate = val =>
-            {
-                if (settings == null || isLoading) return;
-                settings.Size = settings.Size with { X = val };
-                OnSettingsChanged?.Invoke();
+                panel.settings?.JobIconType = value;
+                changed();
             },
         };
-        heightInput = new ComponentNumericInputRowNode
-        {
-            LabelText = Loc.Get("ComponentHeight"),
-            Size = new Vector2(166, InputHeight),
-            OnValueUpdate = val =>
-            {
-                if (settings == null || isLoading) return;
-                settings.Size = settings.Size with { Y = val };
-                OnSettingsChanged?.Invoke();
-            },
-        };
-        sizeRow.AddNode([widthInput, heightInput]);
 
-        zIndexInput = new ComponentNumericInputRowNode
+        var action = Row("ComponentButtonAction");
+        action.Combo<MeterButtonAction>([.. Enum.GetValues<MeterButtonAction>()], value =>
         {
-            LabelText = Loc.Get("ComponentZOrder"),
-            Size = new Vector2(Width, InputHeight),
-            OnValueUpdate = val =>
-            {
-                if (settings == null || isLoading) return;
-                settings.ZIndex = val;
-                OnSettingsChanged?.Invoke();
-            }
-        };
+            panel.settings?.ButtonAction = value;
+            changed();
+        }, value => Loc.EnumLabel(value), out panel.buttonAction, node => node.LayoutFill = LayoutFill.Disabled);
+        panel.actionRow = action.Build();
 
-        AddNode([nameInput, sourceRow, barStatDropdown, jobIconTypeEnumDropdown, buttonActionDropdown, assetDropdown, iconRow, posRow, sizeRow, zIndexInput]);
+        var asset = Row("ComponentAsset");
+        asset.Combo<MeterAsset>([.. Enum.GetValues<MeterAsset>()], value =>
+        {
+            panel.settings?.Asset = value;
+            changed();
+        }, value => Loc.EnumLabel(value), out panel.asset, node => node.LayoutFill = LayoutFill.Disabled);
+        panel.assetRow = asset.Build();
+
+        var icon = Row("ComponentIconId");
+        icon.InputInt(0, 0, int.MaxValue, value =>
+            {
+                panel.settings?.IconId = (uint)value;
+                changed();
+            }, out panel.iconId)
+            .Spacer(8).CircleButton(CircleButtonIcon.MagnifyingGlass, () => panel.OpenIconPicker(changed),
+                button => button.Size = new Vector2(ConfigurationLayout.ControlHeight));
+        panel.iconRow = icon.Build();
+
+        var order = Row("ComponentZOrder");
+        order.InputInt(0, 0, int.MaxValue, value =>
+        {
+            panel.settings?.ZIndex = value;
+            changed();
+        }, out panel.zIndex);
+
+        builder.AddNode(name.Build())
+            .AddNode(panel.sourceRow)
+            .AddNode(panel.barStat)
+            .AddNode(panel.jobIconType)
+            .AddNode(panel.actionRow)
+            .AddNode(panel.assetRow)
+            .AddNode(panel.iconRow)
+            .RatioSplit([0.5f, 0.5f], out var position, split => split.ShowSeparators = false,
+            left => panel.positionX = Number(left, "ComponentPositionX", -100, 1000, value =>
+            {
+                if (panel.settings == null) return;
+                panel.settings.Position = panel.settings.Position with { X = value };
+                changed();
+            }),
+            right => panel.positionY = Number(right, "ComponentPositionY", -100, 1000, value =>
+            {
+                if (panel.settings == null) return;
+                panel.settings.Position = panel.settings.Position with { Y = value };
+                changed();
+            }))
+            .RatioSplit([0.5f, 0.5f], out var size, split => split.ShowSeparators = false,
+            left => panel.widthInput = Number(left, "ComponentWidth", 0, int.MaxValue, value =>
+            {
+                if (panel.settings == null) return;
+                panel.settings.Size = panel.settings.Size with { X = value };
+                changed();
+            }),
+            right => panel.heightInput = Number(right, "ComponentHeight", 0, int.MaxValue, value =>
+            {
+                if (panel.settings == null) return;
+                panel.settings.Size = panel.settings.Size with { Y = value };
+                changed();
+            }))
+            .AddNode(order.Build());
+        position.ItemSpacing = size.ItemSpacing = 8;
+        panel.positionX.Step = panel.positionY.Step = 10;
+        return panel;
+
+        static NodeBuilder<ConfigurationRowNode> Row(string key, float height = ConfigurationLayout.ControlHeight)
+            => ConfigurationRowNode.Create(Loc.Get(key), float.PositiveInfinity,
+                ConfigurationLayout.ComponentLabelWidth, height);
+
+        static NumericInputNode Number(NodeBuilder column, string key, int min, int max, Action<int> update)
+        {
+            NumericInputNode input = null!;
+            column.RatioSplit([0.54f, 0.46f], split => split.ShowSeparators = false,
+                left => left.AddNode(new LabelTextNode
+                {
+                    Height = ConfigurationLayout.ControlHeight,
+                    TextFlags = TextFlags.Ellipsis,
+                    String = Loc.Get(key),
+                }),
+                right => right.InputInt(0, min, max, update, out input));
+            return input;
+        }
     }
 
     public override bool IsVisible
@@ -262,28 +201,60 @@ public sealed class ComponentBasicsPanel : VerticalListNode
         set
         {
             base.IsVisible = value;
+            if (settings == null) return;
 
-            if (value)
-            {
-                ApplyVisibility();
-            }
-            else
-            {
-                SetAllChildVisibility(false);
-            }
+            sourceRow.IsVisible = value && settings.Type == MeterComponentType.Text;
+            barStat.IsVisible = value && settings.Type == MeterComponentType.ProgressBar;
+            jobIconType.IsVisible = value && settings.Type == MeterComponentType.JobIcon;
+            actionRow.IsVisible = value && settings.Type == MeterComponentType.MenuButton;
+            assetRow.IsVisible = value && settings.Type == MeterComponentType.Asset;
+            iconRow.IsVisible = value && settings.Type == MeterComponentType.Icon;
+            if (!actionRow.IsVisible) buttonAction.Collapse(false);
+            if (!assetRow.IsVisible) asset.Collapse(false);
         }
     }
 
-    private void OpenIconPicker()
+    internal void LoadSettings(ComponentSettings? component)
     {
-        IconRegistry.Initialize(Service.DataManager);
+        settings = component;
+        if (component == null) return;
 
-        currentIconSelectionAction = iconId =>
+        name.SetValueSilent(component.Name);
+        source.SetValueSilent(component.DataSource);
+        iconId.SetValueSilent((int)component.IconId);
+        positionX.SetValueSilent((int)component.Position.X);
+        positionY.SetValueSilent((int)component.Position.Y);
+        widthInput.SetValueSilent((int)component.Size.X);
+        heightInput.SetValueSilent((int)component.Size.Y);
+        zIndex.SetValueSilent(component.ZIndex);
+
+        switch (component.Type)
         {
-            if (isDisposed || settings == null) return;
-            settings.IconId = iconId;
-            iconIdInput.Value = (int)iconId;
-            OnSettingsChanged?.Invoke();
+            case MeterComponentType.ProgressBar:
+                barStat.SelectedOption = component.DataSource;
+                break;
+            case MeterComponentType.JobIcon:
+                jobIconType.SelectedOption = component.JobIconType;
+                break;
+            case MeterComponentType.MenuButton:
+                buttonAction.SelectedOption = component.ButtonAction;
+                break;
+            case MeterComponentType.Asset:
+                asset.SelectedOption = component.Asset;
+                break;
+        }
+    }
+
+    private void OpenIconPicker(Action changed)
+    {
+        if (settings is not { Type: MeterComponentType.Icon } target) return;
+        IconRegistry.Initialize(Service.DataManager);
+        currentIconSelectionAction = value =>
+        {
+            if (isDisposed || settings != target) return;
+            target.IconId = value;
+            iconId.SetValueSilent((int)value);
+            changed();
         };
 
         System.IconSearchAddon.SelectionResult = currentIconSelectionAction;
@@ -292,198 +263,18 @@ public sealed class ComponentBasicsPanel : VerticalListNode
 
     private void OpenTagPicker()
     {
-        currentTagInsertAction = tagString =>
-        {
-            if (isDisposed || settings == null) return;
-            sourceInput.Text += tagString;
-            sourceInput.InnerInput.OnInputComplete?.Invoke(sourceInput.Text);
-        };
-
-        currentTagSelectionAction = tagInfo =>
-        {
-            if (isDisposed || settings == null) return;
-            sourceInput.Text += tagInfo.Tag;
-            sourceInput.InnerInput.OnInputComplete?.Invoke(sourceInput.Text);
-        };
-
+        if (settings is not { Type: MeterComponentType.Text } target) return;
+        currentTagInsertAction = Insert;
+        currentTagSelectionAction = tag => Insert(tag.Tag);
         System.TagSearchAddon.OnInsertClicked = currentTagInsertAction;
         System.TagSearchAddon.SelectionResult = currentTagSelectionAction;
         System.TagSearchAddon.Open();
-    }
 
-    public void LoadSettings(ComponentSettings componentSettings)
-    {
-        isLoading = true;
-        settings = componentSettings;
-
-        nameInput.Text = settings.Name;
-        sourceInput.Text = settings.DataSource;
-        iconIdInput.Value = (int)settings.IconId;
-        posXInput.Value = (int)settings.Position.X;
-        posYInput.Value = (int)settings.Position.Y;
-        widthInput.Value = (int)settings.Size.X;
-        heightInput.Value = (int)settings.Size.Y;
-        zIndexInput.Value = settings.ZIndex;
-
-        ApplyVisibility();
-
-        if (settings.Type == MeterComponentType.ProgressBar) barStatDropdown.SelectedOption = settings.DataSource;
-        if (settings.Type == MeterComponentType.JobIcon) jobIconTypeEnumDropdown.SelectedOption = settings.JobIconType;
-        if (settings.Type == MeterComponentType.MenuButton) buttonActionDropdown.SelectedOption = settings.ButtonAction;
-        if (settings.Type == MeterComponentType.Asset) assetDropdown.SelectedOption = settings.Asset;
-
-        isLoading = false;
-        RecalculateLayout();
-        OnLayoutChanged?.Invoke();
-    }
-
-    private void ApplyVisibility()
-    {
-        var isText = settings?.Type == MeterComponentType.Text;
-        var isBar = settings?.Type == MeterComponentType.ProgressBar;
-        var isJobIcon = settings?.Type == MeterComponentType.JobIcon;
-        var isIcon = settings?.Type == MeterComponentType.Icon;
-        var isButton = settings?.Type == MeterComponentType.MenuButton;
-
-        nameInput.IsVisible = true;
-        SetSourceRowVisible(isText);
-        barStatDropdown.IsVisible = isBar;
-        jobIconTypeEnumDropdown.IsVisible = isJobIcon;
-        buttonActionDropdown.IsVisible = isButton;
-        assetDropdown.IsVisible = settings?.Type == MeterComponentType.Asset;
-        SetIconRowVisible(isIcon);
-        posRow.IsVisible = true;
-        posXInput.IsVisible = true;
-        posYInput.IsVisible = true;
-        sizeRow.IsVisible = true;
-        widthInput.IsVisible = true;
-        heightInput.IsVisible = true;
-        zIndexInput.IsVisible = true;
-    }
-
-    private void SetAllChildVisibility(bool isVisible)
-    {
-        nameInput.IsVisible = isVisible;
-        SetSourceRowVisible(isVisible);
-        barStatDropdown.IsVisible = isVisible;
-        jobIconTypeEnumDropdown.IsVisible = isVisible;
-        buttonActionDropdown.IsVisible = isVisible;
-        assetDropdown.IsVisible = isVisible;
-        SetIconRowVisible(isVisible);
-        posRow.IsVisible = isVisible;
-        posXInput.IsVisible = isVisible;
-        posYInput.IsVisible = isVisible;
-        sizeRow.IsVisible = isVisible;
-        widthInput.IsVisible = isVisible;
-        heightInput.IsVisible = isVisible;
-        zIndexInput.IsVisible = isVisible;
-    }
-
-    private void SetSourceRowVisible(bool isVisible)
-    {
-        sourceRow.IsVisible = isVisible;
-        sourceInput.IsVisible = isVisible;
-        formatHelpButton.IsVisible = isVisible;
-        formatHelpButton.ImageNode.IsVisible = isVisible;
-        browseTagButton.IsVisible = isVisible;
-        browseTagButton.ImageNode.IsVisible = isVisible;
-    }
-
-    private void SetIconRowVisible(bool isVisible)
-    {
-        iconRow.IsVisible = isVisible;
-        iconIdInput.IsVisible = isVisible;
-        browseIconButton.IsVisible = isVisible;
-        browseIconButton.ImageNode.IsVisible = isVisible;
-    }
-
-    protected override void OnSizeChanged()
-    {
-        base.OnSizeChanged();
-        UpdateChildWidths();
-    }
-
-    protected override void OnRecalculateLayout()
-    {
-        if (!IsVisible)
+        void Insert(string tag)
         {
-            SetAllChildVisibility(false);
-            Height = 0.0f;
-            return;
-        }
-
-        ApplyVisibility();
-        UpdateChildWidths();
-
-        var yPosition = 0.0f;
-        LayoutRow(nameInput, ref yPosition);
-        LayoutRow(sourceRow, ref yPosition);
-        LayoutRow(barStatDropdown, ref yPosition);
-        LayoutRow(jobIconTypeEnumDropdown, ref yPosition);
-        LayoutRow(buttonActionDropdown, ref yPosition);
-        LayoutRow(assetDropdown, ref yPosition);
-        LayoutRow(iconRow, ref yPosition);
-        LayoutRow(posRow, ref yPosition);
-        LayoutRow(sizeRow, ref yPosition);
-        LayoutRow(zIndexInput, ref yPosition);
-
-        Height = Math.Max(0.0f, yPosition - ItemSpacing);
-    }
-
-    private void UpdateChildWidths()
-    {
-        if (lastChildWidth == Width) return;
-        lastChildWidth = Width;
-        nameInput.Size = new Vector2(Width, InputHeight);
-
-        sourceRow.Size = new Vector2(Width, RowHeight);
-        formatHelpButton.Size = new Vector2(ButtonSize);
-        browseTagButton.Size = new Vector2(ButtonSize);
-        var sourceButtonWidth = formatHelpButton.Width + browseTagButton.Width + sourceRow.ItemSpacing * 2.0f;
-        sourceInput.Size = new Vector2(Math.Max(0.0f, Width - sourceButtonWidth), InputHeight);
-
-        barStatDropdown.Size = new Vector2(Width, InputHeight);
-        jobIconTypeEnumDropdown.Size = new Vector2(Width, InputHeight);
-        buttonActionDropdown.Size = new Vector2(Width, InputHeight);
-        assetDropdown.Size = new Vector2(Width, InputHeight);
-
-        iconRow.Size = new Vector2(Width, RowHeight);
-        browseIconButton.Size = new Vector2(InputHeight, InputHeight);
-        iconIdInput.Size = new Vector2(Math.Max(0.0f, Width - browseIconButton.Width - iconRow.ItemSpacing), InputHeight);
-
-        var pairedInputWidth = Math.Max(0.0f, (Width - posRow.ItemSpacing) / 2.0f);
-        posRow.Size = new Vector2(Width, RowHeight);
-        posXInput.Size = new Vector2(pairedInputWidth, InputHeight);
-        posYInput.Size = new Vector2(pairedInputWidth, InputHeight);
-
-        sizeRow.Size = new Vector2(Width, RowHeight);
-        widthInput.Size = new Vector2(pairedInputWidth, InputHeight);
-        heightInput.Size = new Vector2(pairedInputWidth, InputHeight);
-
-        zIndexInput.Size = new Vector2(Width, InputHeight);
-    }
-
-    private void LayoutRow(NodeBase node, ref float yPosition)
-    {
-        if (!node.IsVisible) return;
-
-        node.Position = new Vector2(0.0f, yPosition);
-
-        if (node is HorizontalListNode row)
-        {
-            CenterRowChildVerticalOffsets(row);
-            row.RecalculateLayout();
-            CenterRowChildVerticalOffsets(row);
-        }
-
-        yPosition += node.Height + ItemSpacing;
-    }
-
-    private static void CenterRowChildVerticalOffsets(HorizontalListNode row)
-    {
-        foreach (var child in row.Nodes)
-        {
-            child.Y = Math.Max(0.0f, (row.Height - child.Height) / 2.0f);
+            if (isDisposed || settings != target) return;
+            source.String += tag;
+            source.OnInputComplete?.Invoke(source.String);
         }
     }
 
@@ -492,7 +283,7 @@ public sealed class ComponentBasicsPanel : VerticalListNode
         isDisposed = true;
         var canCloseSearchAddons = !isNativeDestructor;
 
-        if (System.TagSearchAddon != null)
+        if (currentTagInsertAction != null && System.TagSearchAddon != null)
         {
             if (System.TagSearchAddon.OnInsertClicked == currentTagInsertAction)
             {
@@ -502,7 +293,7 @@ public sealed class ComponentBasicsPanel : VerticalListNode
             }
         }
 
-        if (System.IconSearchAddon != null)
+        if (currentIconSelectionAction != null && System.IconSearchAddon != null)
         {
             if (System.IconSearchAddon.SelectionResult == currentIconSelectionAction)
             {

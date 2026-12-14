@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Dalamud.Plugin.Services;
-using KamiToolKit.Nodes;
 using NativeMeters.Configuration;
 using NativeMeters.Data.Stats;
 using NativeMeters.Services;
@@ -18,8 +17,6 @@ public sealed class MeterComponentsSection : MeterConfigSection
     private readonly Action onLayoutChanged;
     private readonly ComponentTarget target;
     private readonly ConfigurationVerticalListNode componentsList;
-    private readonly HorizontalListNode addRow;
-    private readonly StringDropDownNode typeDropdown;
     private readonly List<Func<List<ComponentSettings>, bool>> pendingEdits = [];
     private List<ComponentSettings>? pendingTarget;
     private IFramework? editFramework;
@@ -31,35 +28,24 @@ public sealed class MeterComponentsSection : MeterConfigSection
     {
         this.onLayoutChanged = onLayoutChanged;
         this.target = target;
-        ContentItemSpacing = 4.0f;
+        Content.Build().ItemSpacing = 4;
 
         componentsList = new ConfigurationVerticalListNode
         {
             FitContents = true,
-            FitWidth = true,
+            StretchWidth = true,
             ItemSpacing = 4.0f,
         };
 
-        addRow = new HorizontalListNode
-        {
-            Size = new Vector2(Width, 32),
-            ItemSpacing = 8.0f,
-        };
-
-        typeDropdown = new StringDropDownNode {
-            Size = new Vector2(150, 28),
-            Options = Enum.GetNames<MeterComponentType>().ToList(),
-            GetLabelFunction = name => Enum.TryParse<MeterComponentType>(name, out var type) ? type.GetDisplayName() : name,
-        };
-        addRow.AddNode(typeDropdown);
-
-        addRow.AddNode(new TextButtonNode {
-            String = Loc.Get("ComponentAdd"),
-            Size = new Vector2(120, 28),
-            OnClick = () => AddNewComponent(typeDropdown.SelectedOption)
-        });
-
-        AddNode([componentsList, addRow]);
+        Content.AddNode(componentsList)
+            .HorizontalList(row =>
+            {
+                row.Build().ItemSpacing = 8;
+                row.Combo([.. Enum.GetValues<MeterComponentType>()], MeterComponentType.Text, static _ => { },
+                    type => type.GetDisplayName(), out var typeDropdown);
+                row.TextButton(Loc.Get("ComponentAdd"), () => AddNewComponent(typeDropdown.SelectedOption),
+                    button => button.Width = 120);
+            }, layout => layout.Height = ConfigurationLayout.ControlHeight);
     }
 
     private List<ComponentSettings> TargetList => target switch
@@ -70,10 +56,8 @@ public sealed class MeterComponentsSection : MeterConfigSection
         _ => Settings.RowComponents
     };
 
-    private void AddNewComponent(string? selection)
+    private void AddNewComponent(MeterComponentType type)
     {
-        if (!Enum.TryParse<MeterComponentType>(selection, out var type)) return;
-
         QueueEdit(components =>
         {
             var component = new ComponentSettings {
@@ -147,6 +131,9 @@ public sealed class MeterComponentsSection : MeterConfigSection
 
     private void RefreshSectionLayout()
     {
+        using var visibility = new LayoutVisibilityScope(componentsList);
+        componentsList.IsVisible = componentsList.Nodes.Count > 0;
+        componentsList.UpdateLayout();
         RecalculateSectionLayout();
         onLayoutChanged();
     }
@@ -214,8 +201,8 @@ public sealed class MeterComponentsSection : MeterConfigSection
 
             if (reuseExisting)
             {
-                var removed = existingNodes.Except(nodes).ToArray();
-                if (removed.Length > 0) componentsList.RemoveNode(removed);
+                foreach (var removed in existingNodes.Except(nodes).ToArray())
+                    componentsList.RemoveNode(removed);
             }
             if (added.Count > 0) componentsList.AddNode(added);
             if (reuseExisting && !componentsList.Nodes.SequenceEqual(nodes))
@@ -237,7 +224,6 @@ public sealed class MeterComponentsSection : MeterConfigSection
     {
         var node = new ComponentSettingsNode
         {
-            IsCollapsed = componentCollapsedStates.GetValueOrDefault(component.Id),
             RowComponent = component,
             OnChanged = () => System.OverlayManager.UpdateSettings(),
             OnDeleted = () => QueueEdit(components => components.Remove(component)),
@@ -251,8 +237,9 @@ public sealed class MeterComponentsSection : MeterConfigSection
             }),
         };
 
+        node.SetCollapsed(componentCollapsedStates.GetValueOrDefault(component.Id), false);
         var wasExpanded = !node.IsCollapsed;
-        node.OnToggle = _ =>
+        node.OnCollapseToggled = _ =>
         {
             var isExpanded = !node.IsCollapsed;
             if (wasExpanded == isExpanded) return;

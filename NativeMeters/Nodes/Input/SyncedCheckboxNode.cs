@@ -1,5 +1,5 @@
 using System;
-using KamiToolKit.Nodes;
+using KamiToolKit.UI.Nodes.Components;
 
 namespace NativeMeters.Nodes.Input;
 
@@ -9,7 +9,7 @@ internal class SyncedCheckboxNode : CheckboxNode
 
     public SyncedCheckboxNode()
     {
-        base.OnClick = isChecked =>
+        base.OnChecked = isChecked =>
         {
             SyncVisual(isChecked);
             onClick?.Invoke(isChecked);
@@ -36,7 +36,7 @@ internal class SyncedCheckboxNode : CheckboxNode
         }
     }
 
-    public new Action<bool>? OnClick
+    public Action<bool>? OnClick
     {
         get => onClick;
         set => onClick = value;

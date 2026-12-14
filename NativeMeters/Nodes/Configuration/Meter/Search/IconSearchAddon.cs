@@ -1,7 +1,7 @@
 using System;
 using System.Linq;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Components.Search;
+using KamiToolKit.Controls.Search;
 using Lumina.Text.ReadOnly;
 using NativeMeters.Localization;
 using NativeMeters.Services;
@@ -10,7 +10,7 @@ namespace NativeMeters.Nodes.Configuration.Meter.Search;
 
 public class IconSearchAddon : AbstractSearchAddon<uint, IconListItemNode>
 {
-    private bool initialized = false;
+    private bool initialized;
 
     public Action<uint>? SelectionResult { get; set; }
 
@@ -31,16 +31,19 @@ public class IconSearchAddon : AbstractSearchAddon<uint, IconListItemNode>
 
     protected override void OnSearchInputReceived(ReadOnlySeString searchString)
     {
-        ResultsListNode?.OptionsList = OptionsList
-            .Where(iconId => IsMatch(iconId, searchString.ToString()))
-            .ToList();
+        if (ResultsListNode == null) return;
+        var query = searchString.ToString();
+        ResultsListNode.SelectedOptions.RemoveAll(item => !IsMatch(item, query));
+        ResultsListNode.Options = query.Length == 0
+            ? OptionsList
+            : OptionsList.Where(item => IsMatch(item, query)).ToList();
 
         base.OnSearchInputReceived(searchString);
     }
 
     protected override void OnConfirmClicked()
     {
-        if (ResultsListNode?.SelectedItems is { Count: > 0 } selectedItems)
+        if (ResultsListNode?.SelectedOptions is { Count: > 0 } selectedItems)
         {
             SelectionResult?.Invoke(selectedItems[0]);
         }
@@ -54,6 +57,8 @@ public class IconSearchAddon : AbstractSearchAddon<uint, IconListItemNode>
 
         OptionsList = IconRegistry.ValidIconIds.OrderBy(iconId => iconId).ToList();
         initialized = true;
+        if (SearchInputNode is { } input && !input.String.IsEmpty)
+            OnSearchInputReceived(input.String);
     }
 
     private static bool IsMatch(uint item, string searchString)

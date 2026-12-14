@@ -1,13 +1,14 @@
-using KamiToolKit.Nodes;
+using System.Linq;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Nodes.Layout;
 using NativeMeters.Configuration;
 using NativeMeters.Configuration.Persistence;
-using NativeMeters.Nodes.Input;
 
 namespace NativeMeters.Nodes.Configuration.PartyList;
 
 internal sealed partial class PartyListMeterConfigurationNode
 {
-    private void ResetPartyListSettings()
+    internal void ResetPartyListSettings()
     {
         config.ResetToDefaults();
         RefreshControls();
@@ -16,66 +17,65 @@ internal sealed partial class PartyListMeterConfigurationNode
 
     private void RefreshControls()
     {
-        var defaults = new PartyListMeterSettings();
-
         isLoading = true;
 
         try
         {
-            enabledToggle.IsChecked = config.Enabled;
-            showSelfToggle.IsChecked = config.ShowSelf;
-            showPartyToggle.IsChecked = config.ShowPartyMembers;
-            hideWhenNoDataToggle.IsChecked = config.HideWhenNoCombatData;
-            formatInput.Text = config.MemberFormat;
-            highlightTopMemberToggle.IsChecked = config.HighlightTopMember;
+            enabledToggle.SetValueSilent(config.Enabled);
+            menuToggle.SetValueSilent(config.ShowContextMenuButton);
+            buttonActionDropdown.SelectedOption = config.ButtonAction;
+            menuIconDropdown.SelectedOption = config.MenuIcon;
+            menuSideDropdown.SelectedOption = config.MenuSide;
+            menuOpacity.SetValueSilent(config.MenuOpacity);
+            menuOffsetXInput.SetValueSilent(config.MenuOffsetX);
+            menuOffsetYInput.SetValueSilent(config.MenuOffsetY);
+            menuOnTextToggle.SetValueSilent(config.OpenMenuOnText);
+            showSelfToggle.SetValueSilent(config.ShowSelf);
+            showPartyToggle.SetValueSilent(config.ShowPartyMembers);
+            hideWhenNoDataToggle.SetValueSilent(config.HideWhenNoCombatData);
+            formatInput.SetValueSilent(config.MemberFormat);
+            highlightTopMemberToggle.SetValueSilent(config.HighlightTopMember);
             topMemberStatDropdown.SelectedOption = config.TopMemberStat;
-            topMemberFormatInput.Text = config.TopMemberFormat;
+            topMemberFormatInput.SetValueSilent(config.TopMemberFormat);
             topMemberTextColorInput.CurrentColor = config.TopMemberTextColor;
-            topMemberTextColorInput.DefaultColor = defaults.TopMemberTextColor;
             anchorDropdown.SelectedOption = config.Anchor;
-            offsetXInput.Value = config.OffsetX;
-            offsetYInput.Value = config.OffsetY;
-            widthInput.Value = config.Width;
-            heightInput.Value = config.Height;
+            offsetXInput.SetValueSilent(config.OffsetX);
+            offsetYInput.SetValueSilent(config.OffsetY);
+            widthInput.SetValueSilent(config.Width);
+            heightInput.SetValueSilent(config.Height);
             memberAlignmentDropdown.SelectedOption = config.MemberAlignment;
 
-            showMemberBarsToggle.IsChecked = config.ShowMemberBars;
-            barOffsetXInput.Value = config.BarOffsetX;
-            barOffsetYInput.Value = config.BarOffsetY;
-            barWidthInput.Value = config.BarWidth;
-            barHeightInput.Value = config.BarHeight;
+            showMemberBarsToggle.SetValueSilent(config.ShowMemberBars);
+            barOffsetXInput.SetValueSilent(config.BarOffsetX);
+            barOffsetYInput.SetValueSilent(config.BarOffsetY);
+            barWidthInput.SetValueSilent(config.BarWidth);
+            barHeightInput.SetValueSilent(config.BarHeight);
             barTypeDropdown.SelectedOption = config.BarType;
             barFillStatDropdown.SelectedOption = config.BarFillStat;
-            barFillRightToLeftToggle.IsChecked = config.BarFillRightToLeft;
+            barFillRightToLeftToggle.SetValueSilent(config.BarFillRightToLeft);
             barColorModeDropdown.SelectedOption = config.BarColorMode;
             barColorTreatmentDropdown.SelectedOption = config.BarColorTreatment;
             barColorInput.CurrentColor = config.BarColor;
-            barColorInput.DefaultColor = defaults.BarColor;
             barBackgroundColorInput.CurrentColor = config.BarBackgroundColor;
-            barBackgroundColorInput.DefaultColor = defaults.BarBackgroundColor;
 
-            showRaidDpsToggle.IsChecked = config.ShowRaidDps;
-            raidFormatInput.Text = config.RaidDpsFormat;
-            raidOffsetXInput.Value = config.RaidOffsetX;
-            raidOffsetYInput.Value = config.RaidOffsetY;
-            raidWidthInput.Value = config.RaidWidth;
-            raidHeightInput.Value = config.RaidHeight;
+            showRaidDpsToggle.SetValueSilent(config.ShowRaidDps);
+            raidFormatInput.SetValueSilent(config.RaidDpsFormat);
+            raidOffsetXInput.SetValueSilent(config.RaidOffsetX);
+            raidOffsetYInput.SetValueSilent(config.RaidOffsetY);
+            raidWidthInput.SetValueSilent(config.RaidWidth);
+            raidHeightInput.SetValueSilent(config.RaidHeight);
             raidAlignmentDropdown.SelectedOption = config.RaidAlignment;
-            raidFontSizeInput.Value = (int)config.RaidFontSize;
+            raidFontSizeInput.SetValueSilent((int)config.RaidFontSize);
             raidFontTypeDropdown.SelectedOption = config.RaidFontType;
             raidTextFlagsInput.Value = config.RaidTextFlags;
             raidTextColorInput.CurrentColor = config.RaidTextColor;
-            raidTextColorInput.DefaultColor = defaults.RaidTextColor;
             raidOutlineColorInput.CurrentColor = config.RaidTextOutlineColor;
-            raidOutlineColorInput.DefaultColor = defaults.RaidTextOutlineColor;
 
-            fontSizeInput.Value = (int)config.FontSize;
+            fontSizeInput.SetValueSilent((int)config.FontSize);
             fontTypeDropdown.SelectedOption = config.FontType;
             textFlagsInput.Value = config.TextFlags;
             textColorInput.CurrentColor = config.TextColor;
-            textColorInput.DefaultColor = defaults.TextColor;
             outlineColorInput.CurrentColor = config.TextOutlineColor;
-            outlineColorInput.DefaultColor = defaults.TextOutlineColor;
         }
         finally
         {
@@ -83,82 +83,76 @@ internal sealed partial class PartyListMeterConfigurationNode
         }
 
         ApplyEnabledState();
-        RecalculateLayout();
-        UpdateFormatRowLayouts();
-        UpdatePairedInputRowLayouts();
-        RecalculateLayout();
     }
 
     private void ApplyEnabledState()
     {
         var isEnabled = config.Enabled;
 
-        SetCheckboxEnabled(showSelfToggle, isEnabled);
-        SetCheckboxEnabled(showPartyToggle, isEnabled);
-        SetCheckboxEnabled(hideWhenNoDataToggle, isEnabled);
-        SetCheckboxEnabled(highlightTopMemberToggle, isEnabled);
-        SetCheckboxEnabled(showMemberBarsToggle, isEnabled);
-        SetCheckboxEnabled(showRaidDpsToggle, isEnabled);
+        menuToggle.IsEnabled = isEnabled;
+        menuOnTextToggle.IsEnabled = isEnabled;
+        var buttonEnabled = isEnabled && config.ShowContextMenuButton;
+        buttonActionDropdown.IsEnabled = buttonEnabled;
+        menuIconDropdown.IsEnabled = buttonEnabled;
+        menuSideDropdown.IsEnabled = buttonEnabled;
+        SetRowEnabled(menuOpacity, buttonEnabled);
+        SetRowEnabled(menuOffsetXInput, buttonEnabled);
+        showSelfToggle.IsEnabled = isEnabled;
+        showPartyToggle.IsEnabled = isEnabled;
+        hideWhenNoDataToggle.IsEnabled = isEnabled;
+        highlightTopMemberToggle.IsEnabled = isEnabled;
+        showMemberBarsToggle.IsEnabled = isEnabled;
+        showRaidDpsToggle.IsEnabled = isEnabled;
 
         var areMemberBarsEnabled = isEnabled && config.ShowMemberBars;
         var supportsBarSizing = ProgressBarTypeOptions.SupportsPreservingEnds(config.BarType);
         var isRaidDpsEnabled = isEnabled && config.ShowRaidDps;
         var isTopMemberEnabled = isEnabled && config.HighlightTopMember;
 
-        formatInput.IsEnabled = isEnabled;
-        SetButtonEnabled(formatHelpButton, isEnabled);
-        SetButtonEnabled(browseTagButton, isEnabled);
+        SetRowEnabled(formatInput, isEnabled);
         topMemberStatDropdown.IsEnabled = isTopMemberEnabled;
-        topMemberFormatInput.IsEnabled = isTopMemberEnabled;
-        SetButtonEnabled(topMemberFormatHelpButton, isTopMemberEnabled);
-        SetButtonEnabled(topMemberBrowseTagButton, isTopMemberEnabled);
+        SetRowEnabled(topMemberFormatInput, isTopMemberEnabled);
         topMemberTextColorInput.IsEnabled = isTopMemberEnabled;
         anchorDropdown.IsEnabled = isEnabled;
-        offsetXInput.IsEnabled = isEnabled;
-        offsetYInput.IsEnabled = isEnabled;
-        widthInput.IsEnabled = isEnabled;
-        heightInput.IsEnabled = isEnabled;
+        SetRowEnabled(offsetXInput, isEnabled);
+        SetRowEnabled(widthInput, isEnabled);
         memberAlignmentDropdown.IsEnabled = isEnabled;
-        barOffsetXInput.IsEnabled = areMemberBarsEnabled;
-        barOffsetYInput.IsEnabled = areMemberBarsEnabled;
-        barWidthInput.IsEnabled = areMemberBarsEnabled;
-        barHeightInput.IsEnabled = areMemberBarsEnabled;
+        SetRowEnabled(barOffsetXInput, areMemberBarsEnabled);
+        SetRowEnabled(barWidthInput, areMemberBarsEnabled);
         barTypeDropdown.IsEnabled = areMemberBarsEnabled;
         barSizingDropdown.SelectedOption = supportsBarSizing ? config.BarSizing : ProgressBarSizing.Stretch;
         barSizingDropdown.IsEnabled = areMemberBarsEnabled && supportsBarSizing;
         barFillStatDropdown.IsEnabled = areMemberBarsEnabled;
-        SetCheckboxEnabled(barFillRightToLeftToggle, areMemberBarsEnabled);
+        barFillRightToLeftToggle.IsEnabled = areMemberBarsEnabled;
         barColorModeDropdown.IsEnabled = areMemberBarsEnabled;
         barColorTreatmentDropdown.IsEnabled = areMemberBarsEnabled;
         barColorInput.IsEnabled = areMemberBarsEnabled && config.BarColorMode == ColorMode.Static;
         barBackgroundColorInput.IsEnabled = areMemberBarsEnabled;
-        raidFormatInput.IsEnabled = isRaidDpsEnabled;
-        SetButtonEnabled(raidFormatHelpButton, isRaidDpsEnabled);
-        SetButtonEnabled(raidBrowseTagButton, isRaidDpsEnabled);
-        raidOffsetXInput.IsEnabled = isRaidDpsEnabled;
-        raidOffsetYInput.IsEnabled = isRaidDpsEnabled;
-        raidWidthInput.IsEnabled = isRaidDpsEnabled;
-        raidHeightInput.IsEnabled = isRaidDpsEnabled;
+        SetRowEnabled(raidFormatInput, isRaidDpsEnabled);
+        SetRowEnabled(raidOffsetXInput, isRaidDpsEnabled);
+        SetRowEnabled(raidWidthInput, isRaidDpsEnabled);
         raidAlignmentDropdown.IsEnabled = isRaidDpsEnabled;
-        raidFontSizeInput.IsEnabled = isRaidDpsEnabled;
+        SetRowEnabled(raidFontSizeInput, isRaidDpsEnabled);
         raidFontTypeDropdown.IsEnabled = isRaidDpsEnabled;
         raidTextFlagsInput.IsEnabled = isRaidDpsEnabled;
         raidTextColorInput.IsEnabled = isRaidDpsEnabled;
         raidOutlineColorInput.IsEnabled = isRaidDpsEnabled;
-        fontSizeInput.IsEnabled = isEnabled;
+        SetRowEnabled(fontSizeInput, isEnabled);
         fontTypeDropdown.IsEnabled = isEnabled;
         textFlagsInput.IsEnabled = isEnabled;
         textColorInput.IsEnabled = isEnabled;
         outlineColorInput.IsEnabled = isEnabled;
     }
 
-    private static void SetCheckboxEnabled(CheckboxRowNode checkbox, bool isEnabled)
-        => checkbox.IsEnabled = isEnabled;
-
-    private static void SetButtonEnabled(CircleButtonNode button, bool isEnabled)
+    private void SetRowEnabled(ComponentNode input, bool enabled)
     {
-        button.IsEnabled = isEnabled;
-        button.Alpha = isEnabled ? 1.0f : 0.45f;
+        var row = GetNodes<HorizontalListNode>().First(candidate => candidate.Nodes.Contains(input));
+        row.Alpha = enabled ? 1.0f : 0.45f;
+        foreach (var node in row.Nodes)
+        {
+            if (node is ComponentNode control)
+                control.IsEnabled = enabled;
+        }
     }
 
     private void SaveAndUpdate()

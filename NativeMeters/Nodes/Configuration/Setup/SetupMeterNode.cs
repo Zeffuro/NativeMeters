@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using KamiToolKit.BaseTypes;
-using KamiToolKit.Nodes;
+using FFXIVClientStructs.FFXIV.Component.GUI;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Layout;
 using NativeMeters.Configuration;
 using NativeMeters.Configuration.Presets;
 using NativeMeters.Data.Stats;
@@ -13,7 +16,7 @@ using static NativeMeters.Nodes.Configuration.Setup.SetupControls;
 
 namespace NativeMeters.Nodes.Configuration.Setup;
 
-internal sealed class SetupMeterNode : TabbedVerticalListNode
+internal sealed class SetupMeterNode : IndentedListNode
 {
     private const float ColumnGap = 12;
     private const float MaxPreviewHeight = 180;
@@ -32,24 +35,24 @@ internal sealed class SetupMeterNode : TabbedVerticalListNode
         .Select(stat => (stat, Loc.StatLabel(stat))).ToArray();
 
     private readonly CustomMeterOptions custom = new() { ShowBackground = true };
-    private readonly TabbedVerticalListNode form;
-    private readonly TabbedVerticalListNode presetControls;
-    private TabbedVerticalListNode? customControls;
-    private TabbedVerticalListNode? appearance;
-    private TabbedVerticalListNode? columns;
+    private IndentedListNode form = null!;
+    private IndentedListNode presetControls = null!;
+    private IndentedListNode? customControls;
+    private IndentedListNode? appearance;
+    private IndentedListNode? columns;
     private TabBarNode? customTabs;
-    private readonly TabBarNode tabs;
+    private TabBarNode tabs = null!;
     private readonly List<SetupChoiceNode> choices = [];
-    private readonly SetupChoiceNode[] presetBarControls;
-    private readonly SetupChoiceNode presetIconChoice;
+    private SetupChoiceNode[] presetBarControls = null!;
+    private SetupChoiceNode presetIconChoice = null!;
     private SetupChoiceNode? customIconChoice;
-    private readonly SetupChoiceNode presetBarSizingChoice;
+    private SetupChoiceNode presetBarSizingChoice = null!;
     private SetupChoiceNode? customBarSizingChoice;
-    private readonly SetupMeterPreviewNode preview;
-    private readonly TextNode previewLabel;
-    private readonly Action changed;
-    private readonly float contentHeight;
-    private string preset;
+    private SetupMeterPreviewNode preview = null!;
+    private CategoryTextNode previewLabel = null!;
+    private Action changed = null!;
+    private float contentHeight;
+    private string preset = null!;
     private bool useCustom;
     private bool showColumns;
     private bool previewDirty = true;
@@ -67,22 +70,39 @@ internal sealed class SetupMeterNode : TabbedVerticalListNode
 
     public bool CanContinue => !useCustom || custom.Columns.Count != 0;
 
-    public SetupMeterNode(float width, float contentHeight, SetupSampleFight sample, Action changed)
+    public static SetupMeterNode Build(float width, float contentHeight, SetupSampleFight sample, Action changed)
     {
-        this.changed = changed;
-        this.contentHeight = contentHeight;
-        Width = width;
-        FitWidth = true;
-        ItemSpacing = Spacing;
-        TabSize = Indent;
+        var builder = new NodeBuilder<SetupMeterNode>();
+        var editor = builder.Build();
+        editor.changed = changed;
+        editor.contentHeight = contentHeight;
+        editor.Width = width;
+        editor.ItemSpacing = Spacing;
+        editor.TabSize = Indent;
+        editor.TabStep = 1;
 
+        var controlsWidth = width - Indent - Spacing;
+        editor.form = Page(controlsWidth);
+        editor.form.StretchWidth = false;
+        editor.presetControls = editor.BuildPresetControls(controlsWidth);
+        editor.form.AddNode(editor.presetControls);
+        editor.preview = new SetupMeterPreviewNode(sample) { Height = MaxPreviewHeight };
+
+        builder.TabBar(tabs => tabs
+                .AddTab(Loc.Get("SetupUsePreset"), () => editor.SetMode(false))
+                .AddTab(Loc.Get("SetupCustomize"), () => editor.SetMode(true)), out editor.tabs)
+            .AddNode(editor.form)
+            .CategoryLabel(Loc.Get("SetupSampleFight"), out editor.previewLabel,
+                label => label.TextFlags = TextFlags.Ellipsis);
+        editor.previewLabel.Height = TextHeight;
+        builder.AddNode(editor.preview);
+        return editor;
+    }
+
+    private IndentedListNode BuildPresetControls(float controlsWidth)
+    {
         var presets = MeterPresets.GetPresetNames();
         preset = presets[0];
-        var controlsWidth = width - TabSize - ItemSpacing;
-        tabs = new TabBarNode { Width = controlsWidth, Height = 26 };
-        tabs.AddTab(Loc.Get("SetupUsePreset"), () => SetMode(false));
-        tabs.AddTab(Loc.Get("SetupCustomize"), () => SetMode(true));
-
         var presetChoice = Choice(Loc.Get("SetupPreset"), presets.Select(name => (name, Loc.PresetLabel(name))).ToArray(), preset, value => preset = value);
         var presetType = Override(Loc.Get("SetupBarType"), barTypes, value => presetBarType = value);
         var presetTint = Override(Loc.Get("SetupBarTint"), tints, value => presetBarTint = value);
@@ -93,8 +113,8 @@ internal sealed class SetupMeterNode : TabbedVerticalListNode
         presetIconChoice = Override(Loc.Get("SetupIconStyle"), iconStyles, value => presetIconStyle = value);
         presetBarSizingChoice = Override(Loc.Get("SetupBarSizing"), barSizes, value => presetBarSizing = value);
         presetBarControls = [presetType, presetTint, barColor, fill];
-        presetControls = Page(controlsWidth);
-        presetControls.AddNode([
+        var controls = Page(controlsWidth);
+        controls.AddNode([
             presetChoice,
             Pair(controlsWidth, Override(Loc.Get("SetupBarStyle"), barStyles, value => presetBar = value), presetType),
             Pair(controlsWidth, presetColor, barColor),
@@ -103,18 +123,10 @@ internal sealed class SetupMeterNode : TabbedVerticalListNode
             Pair(controlsWidth, Override<bool>(Loc.Get("SetupBackground"), [(true, Loc.Get("SetupOn")), (false, Loc.Get("SetupOff"))], value => presetBackground = value),
                 presetIconChoice),
         ]);
-        presetControls.RecalculateLayout();
-
-        form = Page(controlsWidth);
-        form.FitWidth = false;
-        form.AddNode(presetControls);
-        previewLabel = Section(Loc.Get("SetupSampleFight"));
-        preview = new SetupMeterPreviewNode(sample) { Height = MaxPreviewHeight };
-        AddNode(1, [tabs, form, previewLabel, preview]);
-        RecalculateLayout();
+        return controls;
     }
 
-    private TabbedVerticalListNode BuildCustomControls(float width)
+    private IndentedListNode BuildCustomControls(float width)
     {
         var customType = Choice(Loc.Get("SetupBarType"), barTypes, custom.BarType ?? ProgressBarType.Cast, value => custom.BarType = value);
         var customTint = Choice(Loc.Get("SetupBarTint"), tints, custom.BarTint ?? ProgressBarColorTreatment.Auto, value => custom.BarTint = value);
@@ -125,19 +137,22 @@ internal sealed class SetupMeterNode : TabbedVerticalListNode
         var position = Choice(Loc.Get("SetupTextPosition"), textPositions, custom.TextAboveBar, value => custom.TextAboveBar = value);
         customIconChoice = Choice(Loc.Get("SetupIconStyle"), iconStyles, custom.IconStyle, value => custom.IconStyle = value);
         customBarSizingChoice = Choice(Loc.Get("SetupBarSizing"), barSizes, custom.BarSizing, value => custom.BarSizing = value);
-        var footer = Check(Loc.Get("SetupFooter"), custom.ShowFooter, value =>
-        {
-            custom.ShowFooter = value;
-            QueuePreview();
-        });
+        var checks = new NodeBuilder<HorizontalListNode>();
+        var extras = checks.Build();
+        var checkWidth = MathF.Floor((PairFieldWidth(width) - ColumnGap) / 2);
+        extras.Height = CheckHeight;
+        extras.ItemSpacing = ColumnGap;
+        checks.Checkbox(Loc.Get("SetupBackground"), custom.ShowBackground ?? true, value =>
+            {
+                custom.ShowBackground = value;
+                QueuePreview();
+            }, node => node.Width = checkWidth)
+            .Checkbox(Loc.Get("SetupFooter"), custom.ShowFooter, value =>
+            {
+                custom.ShowFooter = value;
+                QueuePreview();
+            }, out var footer, node => node.Width = checkWidth);
         footer.TextTooltip = Loc.Get("SetupFooterHelp");
-        var background = Check(Loc.Get("SetupBackground"), true, value =>
-        {
-            custom.ShowBackground = value;
-            QueuePreview();
-        });
-        background.Width = footer.Width = MathF.Floor((PairFieldWidth(width) - ColumnGap) / 2);
-        var extras = new HorizontalListNode { Height = CheckHeight, ItemSpacing = ColumnGap, InitialNodes = [background, footer] };
         appearance = Page(width);
         appearance.AddNode([
             Pair(width, Choice(Loc.Get("SetupPlayerLayout"), layouts, custom.Layout, value => custom.Layout = value), position),
@@ -153,15 +168,18 @@ internal sealed class SetupMeterNode : TabbedVerticalListNode
             Pair(width, Choice(Loc.Get("SetupSortBy"), stats, custom.SortBy, value => custom.SortBy = value), customBarSizingChoice),
             Pair(width, extras, customIconChoice),
         ]);
-        columns = Page(width);
-        AddColumns(columns);
+        columns = BuildColumns(width);
         columns.IsVisible = false;
-        customTabs = new TabBarNode { Width = width, Height = 26 };
-        customTabs.AddTab(Loc.Get("SetupAppearance"), () => ShowCustomSection(false));
-        customTabs.AddTab(Loc.Get("SetupColumns"), () => ShowCustomSection(true));
-        var controls = Page(width);
-        controls.FitWidth = false;
-        controls.AddNode([customTabs, appearance, columns]);
+        var builder = new NodeBuilder<IndentedListNode>();
+        var controls = builder.Build();
+        controls.Width = width;
+        controls.ItemSpacing = Spacing;
+        controls.StretchWidth = false;
+        builder.TabBar(tabs => tabs
+                .AddTab(Loc.Get("SetupAppearance"), () => ShowCustomSection(false))
+                .AddTab(Loc.Get("SetupColumns"), () => ShowCustomSection(true)), out customTabs, node => node.Width = width)
+            .AddNode(appearance)
+            .AddNode(columns);
         return controls;
     }
 
@@ -175,22 +193,27 @@ internal sealed class SetupMeterNode : TabbedVerticalListNode
         Refresh();
     }
 
-    private void AddColumns(TabbedVerticalListNode controls)
+    private IndentedListNode BuildColumns(float width)
     {
         const int columnsPerRow = 3;
-        var columnWidth = MathF.Floor((controls.Width - Spacing * columnsPerRow) / columnsPerRow);
-        var rows = CustomMeterPresets.Columns.Chunk(columnsPerRow).Select(columns => new HorizontalListNode
+        var columnWidth = MathF.Floor((width - Spacing * columnsPerRow) / columnsPerRow);
+        var builder = new NodeBuilder<IndentedListNode>();
+        var controls = builder.Build();
+        controls.Width = width;
+        controls.ItemSpacing = Spacing;
+        foreach (var group in CustomMeterPresets.Columns.Chunk(columnsPerRow))
         {
-            Height = CheckHeight,
-            ItemSpacing = Spacing,
-            InitialNodes = columns.Select(entry =>
+            builder.HorizontalList(row =>
             {
-                var checkbox = Check(Loc.EnumLabel(entry.Column), custom.Columns.Contains(entry.Column), enabled => SetColumn(entry.Column, enabled));
-                checkbox.Width = columnWidth;
-                return (NodeBase)checkbox;
-            }).ToArray(),
-        }).ToArray();
-        controls.AddNode(rows);
+                foreach (var entry in group)
+                {
+                    row.Checkbox(Loc.EnumLabel(entry.Column), custom.Columns.Contains(entry.Column),
+                        enabled => SetColumn(entry.Column, enabled), node => node.Width = columnWidth);
+                }
+            }, out var line, node => node.Height = CheckHeight);
+            line.ItemSpacing = Spacing;
+        }
+        return controls;
     }
 
     private void SetColumn(CustomMeterColumn column, bool enabled)
@@ -230,7 +253,7 @@ internal sealed class SetupMeterNode : TabbedVerticalListNode
 
     private SetupChoiceNode AddChoice(string title, IReadOnlyList<string> labels, int selected, Action<int> apply)
     {
-        var choice = new SetupChoiceNode(title, labels, Math.Max(0, selected), index =>
+        var choice = SetupChoiceNode.Build(title, labels, Math.Max(0, selected), index =>
         {
             apply(index);
             QueuePreview();
@@ -241,17 +264,15 @@ internal sealed class SetupMeterNode : TabbedVerticalListNode
 
     private static float PairFieldWidth(float width) => MathF.Floor((width - Spacing - ColumnGap) / 2);
 
-    private static HorizontalListNode Pair(float width, NodeBase first, NodeBase? second = null)
+    private static HorizontalListNode Pair(float width, NodeBase first, NodeBase second)
     {
-        var fieldWidth = PairFieldWidth(width);
-        first.Width = fieldWidth;
-        if (second != null) second.Width = fieldWidth;
-        return new HorizontalListNode
-        {
-            Height = Math.Max(first.Height, second?.Height ?? 0),
-            ItemSpacing = ColumnGap,
-            InitialNodes = second == null ? [first] : [first, second],
-        };
+        var builder = new NodeBuilder<HorizontalListNode>();
+        var pair = builder.Build();
+        pair.Width = width - Spacing;
+        pair.Height = ConfigurationLayout.ControlHeight;
+        pair.ItemSpacing = ColumnGap;
+        builder.AddNode(first).AddNode(second);
+        return pair;
     }
 
     public void CollapseChoices()
@@ -270,18 +291,15 @@ internal sealed class SetupMeterNode : TabbedVerticalListNode
             var firstChoice = firstField + tabCount;
             var selectedSection = firstField + (showColumns ? 1 : 0);
             end = ConfigurationNavigation.Apply(showColumns ? columns : appearance, firstChoice, selectedSection, footer);
-            customTabs.NavIndex = firstField;
-            customTabs.NavUp = selectedTab;
-            customTabs.NavDown = end == firstChoice ? footer : firstChoice;
+            ConfigurationNavigation.ApplyTabs(customTabs, firstField, selectedTab,
+                end == firstChoice ? footer : firstChoice);
             customTabs.Width = form.Width;
         }
         else
         {
             end = ConfigurationNavigation.Apply(presetControls, firstField, selectedTab, footer);
         }
-        tabs.NavIndex = start;
-        tabs.NavUp = footer;
-        tabs.NavDown = end == firstField ? footer : firstField;
+        ConfigurationNavigation.ApplyTabs(tabs, start, footer, end == firstField ? footer : firstField);
         tabs.Width = form.Width;
         return end;
     }
@@ -298,7 +316,6 @@ internal sealed class SetupMeterNode : TabbedVerticalListNode
             form.AddNode(customControls);
         }
         if (customControls != null) customControls.IsVisible = useCustom;
-        form.RecalculateLayout();
         Refresh();
     }
 
@@ -306,7 +323,9 @@ internal sealed class SetupMeterNode : TabbedVerticalListNode
     {
         previewLabel.String = CanContinue ? Loc.Get("SetupSampleFight") : Loc.Get("SetupChooseColumn");
         preview.IsVisible = CanContinue;
-        RecalculateLayout();
+        customControls?.UpdateLayout();
+        form.UpdateLayout();
+        UpdateLayout();
         QueuePreview();
         changed();
     }
@@ -325,38 +344,22 @@ internal sealed class SetupMeterNode : TabbedVerticalListNode
         previewDirty = false;
         preview.Height = Math.Clamp(contentHeight - preview.Y, 0, MaxPreviewHeight);
         var meter = CreateMeter();
-        var navigationChanged = false;
         var bar = meter.RowComponents.Find(component => component?.Type == MeterComponentType.ProgressBar);
         if (!useCustom)
         {
             var hasBar = bar != null;
-            if (presetBarControls[0].IsEnabled != hasBar)
-            {
-                foreach (var choice in presetBarControls) choice.IsEnabled = hasBar;
-                navigationChanged = true;
-            }
+            foreach (var choice in presetBarControls) choice.IsEnabled = hasBar;
         }
 
         var sizingChoice = useCustom ? customBarSizingChoice! : presetBarSizingChoice;
-        var canPreserveEnds = bar != null && ProgressBarTypeOptions.SupportsPreservingEnds(bar.ProgressBarType);
-        if (sizingChoice.IsEnabled != canPreserveEnds)
-        {
-            sizingChoice.IsEnabled = canPreserveEnds;
-            navigationChanged = true;
-        }
+        sizingChoice.IsEnabled = bar != null && ProgressBarTypeOptions.SupportsPreservingEnds(bar.ProgressBarType);
 
         var iconChoice = useCustom ? customIconChoice! : presetIconChoice;
-        var hasIcon = meter.RowComponents.Exists(component => component?.Type == MeterComponentType.JobIcon);
-        if (iconChoice.IsEnabled != hasIcon)
-        {
-            iconChoice.IsEnabled = hasIcon;
-            navigationChanged = true;
-        }
-
-        if (navigationChanged) changed();
+        iconChoice.IsEnabled = meter.RowComponents.Exists(component => component?.Type == MeterComponentType.JobIcon);
 
         var rowCount = useCustom && meter.Layout == MeterLayout.Vertical ? 2 : 3;
         preview.ShowMeter(meter, rowCount);
+        changed();
     }
 
     public MeterSettings CreateMeter(string name = "DPS")

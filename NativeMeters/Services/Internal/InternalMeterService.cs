@@ -24,7 +24,7 @@ public class InternalMeterService : MeterServiceBase, IDisposable
 
     internal string StartCapture()
     {
-        if (!System.Config.General.DebugEnabled) throw new InvalidOperationException("Enable Debug Mode before capturing.");
+        if (!System.Config.General.DebugEnabled) throw new InvalidOperationException("Allow parser captures under General > Troubleshooting first.");
         if (!IsConnected) throw new InvalidOperationException("Enable the internal parser before capturing.");
         if (networkParser.Capture.IsActive) return networkParser.Capture.FilePath!;
 
@@ -80,7 +80,12 @@ public class InternalMeterService : MeterServiceBase, IDisposable
         }
 
         networkParser.ProcessPendingTicks();
+        var wasInCombat = combatTracker.IsInCombat;
         combatTracker.UpdateCombatState();
+
+        if (!wasInCombat && combatTracker.IsInCombat
+            && IsViewingHistory && System.Config.General.AutoSwitchToLiveEncounter)
+            SelectLiveEncounter();
 
         if (combatTracker.DidEncounterJustEnd)
         {

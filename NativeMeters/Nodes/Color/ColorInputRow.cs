@@ -1,28 +1,29 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using System.Threading.Tasks;
 using AetherBags.Nodes.Color;
 using Dalamud.Utility;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Addons;
-using KamiToolKit.Nodes;
+using KamiToolKit.UI.Addons;
+using KamiToolKit.UI.Nodes;
 using NativeMeters.Nodes.Configuration;
 using NativeMeters.Localization;
 
 namespace NativeMeters.Nodes.Color;
 
-public class ColorInputRow : HorizontalListNode
+public class ColorInputRow : ResNode, IConfigurationNavigationNode
 {
     private static ColorPickerAddon? _sharedColorPickerAddon;
     private readonly LabelTextNode labelTextNode;
     private readonly ColorPreviewButtonNode colorPreview;
     private bool isEnabled = true;
 
-    public ColorInputRow()
+    public ColorInputRow(float previewPadding = 6)
     {
         InitializeColorPicker();
 
-        colorPreview = new ColorPreviewButtonNode { Size = new Vector2(28) };
+        colorPreview = new ColorPreviewButtonNode(previewPadding) { Size = new Vector2(28) };
         labelTextNode = new LabelTextNode
         {
             TextFlags = TextFlags.AutoAdjustNodeSize,
@@ -30,34 +31,36 @@ public class ColorInputRow : HorizontalListNode
             Height = 28,
         };
 
-        var node = colorPreview;
-
-        node.OnClick = () =>
+        colorPreview.OnClick = () =>
         {
             if (!IsEnabled) return;
 
             OpenSharedColorPicker(
                 CurrentColor,
                 DefaultColor,
-                color =>
-                {
-                    CurrentColor = color;
-                    node.Color = color;
-                },
+                color => CurrentColor = color,
+                () => !IsDisposed,
                 OnColorConfirmed,
                 OnColorPreviewed,
                 OnColorCanceled);
         };
 
         colorPreview.AttachNode(this);
-        labelTextNode.AttachNode(this);
+        labelTextNode.AttachNode(colorPreview);
+    }
+
+    public IEnumerable<ConfigurationNavigationTarget> GetNavigationTargets()
+    {
+        yield return ConfigurationNavigationTarget.From(colorPreview);
     }
 
     protected override void OnSizeChanged()
     {
         base.OnSizeChanged();
+        if (Width <= 0 || Height <= 0) return;
         var previewSize = Math.Min(Height, 28.0f);
-        ConfigurationLayout.SetSize(colorPreview, new Vector2(previewSize));
+        ConfigurationLayout.SetSize(colorPreview,
+            new Vector2(Math.Min(Width, previewSize + labelTextNode.Width), previewSize));
         labelTextNode.X = previewSize;
         labelTextNode.Height = Height;
     }
@@ -81,7 +84,6 @@ public class ColorInputRow : HorizontalListNode
             isEnabled = value;
             colorPreview.IsEnabled = value;
             colorPreview.Alpha = value ? 1.0f : 0.45f;
-            labelTextNode.Alpha = value ? 1.0f : 0.45f;
         }
     }
 
@@ -89,6 +91,7 @@ public class ColorInputRow : HorizontalListNode
         Vector4 currentColor,
         Vector4 defaultColor,
         Action<Vector4> applyColor,
+        Func<bool> ownerIsAlive,
         Action<Vector4>? onColorConfirmed,
         Action<Vector4>? onColorPreviewed,
         Action<Vector4>? onColorCanceled)
@@ -105,18 +108,21 @@ public class ColorInputRow : HorizontalListNode
 
             _sharedColorPickerAddon.OnColorConfirmed = color =>
             {
+                if (!ownerIsAlive()) return;
                 applyColor(color);
                 onColorConfirmed?.Invoke(color);
             };
 
             _sharedColorPickerAddon.OnColorPreviewed = color =>
             {
+                if (!ownerIsAlive()) return;
                 applyColor(color);
                 onColorPreviewed?.Invoke(color);
             };
 
             _sharedColorPickerAddon.OnColorCancelled = () =>
             {
+                if (!ownerIsAlive()) return;
                 applyColor(snapshot);
                 onColorCanceled?.Invoke(snapshot);
             };
@@ -158,6 +164,8 @@ public class ColorInputRow : HorizontalListNode
         {
             field = value;
             labelTextNode.String = value;
+            labelTextNode.Width = labelTextNode.GetTextDrawSize(false).X;
+            OnSizeChanged();
         }
     }
 

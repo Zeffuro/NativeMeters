@@ -1,6 +1,6 @@
 using System;
 using System.Numerics;
-using KamiToolKit.BaseTypes;
+using KamiToolKit.Core.Primitives;
 
 namespace NativeMeters.Nodes.Components.ProgressBars;
 

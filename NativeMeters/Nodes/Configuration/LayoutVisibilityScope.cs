@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
-using KamiToolKit.BaseTypes;
-using KamiToolKit.Enums;
-using KamiToolKit.Interfaces;
+using FFXIVClientStructs.FFXIV.Component.GUI;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.Core.Layout;
+using KamiToolKit.Core.Primitives;
 
 namespace NativeMeters.Nodes.Configuration;
 
@@ -12,6 +13,15 @@ internal sealed class LayoutVisibilityScope : IDisposable
     private List<NodeBase>? clippedRows;
 
     public LayoutVisibilityScope(NodeBase root) => Include(root);
+
+    internal static bool IsShown(NodeBase node)
+        => node.IsVisible || ((node.DrawFlags & FullyClipped) != 0 && (node.NodeFlags & NodeFlags.Visible) != 0);
+
+    public static void SetVisible(NodeBase node, bool visible)
+    {
+        using var scope = (node.DrawFlags & FullyClipped) != 0 ? new LayoutVisibilityScope(node) : null;
+        node.IsVisible = visible;
+    }
 
     private void Include(NodeBase node)
     {

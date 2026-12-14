@@ -1,92 +1,41 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
-using KamiToolKit.BaseTypes;
-using KamiToolKit.Interfaces;
-using KamiToolKit.Nodes;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Nodes.Layout;
 using NativeMeters.Configuration;
 
 namespace NativeMeters.Nodes.Configuration.Meter.Sections;
 
-public abstract class MeterConfigSection : CollapsingHeaderNode, ILayoutListNode
+public abstract class MeterConfigSection : CollapsingHeaderNode
 {
+    public override IEnumerable<NodeBase> NavigationChildren
+        => IsCollapsed ? base.NavigationChildren.Take(1) : base.NavigationChildren;
+
     private const float HeaderHeight = 28.0f;
     protected const float ChildIndent = 8.0f;
 
     protected readonly Func<MeterSettings> GetMeterSettings;
-    private readonly TabbedVerticalListNode contentNode;
+    protected NodeBuilder<IndentedListNode> Content { get; } = new();
+    private IndentedListNode ContentNode => Content.Build();
     private float? lastLayoutWidth;
 
     protected MeterSettings Settings => GetMeterSettings();
-    protected float ContentItemSpacing
-    {
-        get => contentNode.ItemSpacing;
-        set => contentNode.ItemSpacing = value;
-    }
-
+    protected float TabSize => ContentNode.TabSize;
     public bool IsInitialized { get; set; }
-    public float TabSize
-    {
-        get => contentNode.TabSize;
-        set => contentNode.TabSize = value;
-    }
-
-    public int TabStep
-    {
-        get => contentNode.TabStep;
-        set => contentNode.TabStep = value;
-    }
 
     protected MeterConfigSection(Func<MeterSettings> getSettings)
     {
         GetMeterSettings = getSettings;
-
-        contentNode = new TabbedVerticalListNode
-        {
-            FitContents = true,
-            FitWidth = true,
-            TabSize = 18.0f,
-        };
-
-        base.AddNode(contentNode);
-
-        IsCollapsed = true;
-        IsInitialized = false;
-        FitWidth = false;
+        ContentNode.ItemSpacing = 2;
+        base.AddNode(ContentNode);
+        Collapse(false);
+        StretchWidth = false;
     }
 
     public abstract void Refresh();
-
-    protected void AddTab(int tabAmount)
-        => contentNode.AddTab(tabAmount);
-
-    protected void SubtractTab(int tabAmount)
-        => contentNode.SubtractTab(tabAmount);
-
-    protected void AddNode(int tabIndex, NodeBase? node)
-    {
-        if (node == null) return;
-
-        contentNode.AddNode(tabIndex, node);
-        RecalculateSectionLayout();
-    }
-
-    protected void AddNode(int tabIndex, IEnumerable<NodeBase> nodes)
-    {
-        contentNode.AddNode(tabIndex, nodes);
-        RecalculateSectionLayout();
-    }
-
-    public override void AddNode(NodeBase? node)
-    {
-        AddNode(0, node);
-    }
-
-    public override void AddNode(IEnumerable<NodeBase> nodes)
-    {
-        contentNode.AddNode(nodes);
-        RecalculateSectionLayout();
-    }
 
     protected override void OnSizeChanged()
     {
@@ -97,64 +46,38 @@ public abstract class MeterConfigSection : CollapsingHeaderNode, ILayoutListNode
         ApplyContentLayout();
     }
 
-    public new void RecalculateLayout()
+    public override void UpdateLayout()
     {
-        OnRecalculateLayout();
-        if (NavIndex != 0) OnRecalculateNavigation();
-    }
-
-    void ILayoutListNode.RecalculateLayout() => RecalculateLayout();
-
-    protected override void OnRecalculateLayout()
-    {
-        if (contentNode == null)
+        if (Content != null)
         {
-            Height = HeaderHeight;
-            return;
+            ContentNode.IsVisible = !IsCollapsed;
+            if (!IsCollapsed)
+            {
+                ApplyContentLayout();
+                ContentNode.UpdateLayout();
+            }
         }
 
-        ApplyContentLayout();
-
-        if (IsCollapsed)
-        {
-            contentNode.IsVisible = false;
-            SetDirectContentRowsVisible(false);
-            Height = HeaderHeight;
-            return;
-        }
-
-        contentNode.IsVisible = true;
-        SetDirectContentRowsVisible(true);
-        contentNode.RecalculateLayout();
-        contentNode.Position = new Vector2(ChildIndent, HeaderHeight + FirstItemSpacing);
-
-        Height = contentNode.Y + contentNode.Height + ItemSpacing;
+        base.UpdateLayout();
     }
 
-    protected void RecalculateSectionLayout()
-        => RecalculateLayout();
+    protected override void OnUpdateLayout()
+    {
+        ContentNode.Position = new Vector2(ChildIndent, HeaderHeight + FirstItemSpacing);
+    }
+
+    protected override void OnUpdateSizes()
+    {
+        Height = IsCollapsed ? HeaderHeight : HeaderHeight + FirstItemSpacing + ContentNode.Height + ItemSpacing;
+    }
+
+    protected void RecalculateSectionLayout() => UpdateLayout();
 
     private void ApplyContentLayout()
     {
-        if (contentNode == null) return;
+        if (Content == null) return;
 
-        contentNode.X = ChildIndent;
-        ConfigurationLayout.SetWidth(contentNode, Math.Max(0.0f, Width - ChildIndent));
-    }
-
-    private void SetDirectContentRowsVisible(bool isVisible)
-    {
-        foreach (var node in contentNode.Nodes)
-        {
-            node.IsVisible = isVisible;
-
-            if (node is ILayoutListNode layoutNode)
-            {
-                foreach (var childNode in layoutNode.Nodes)
-                {
-                    childNode.IsVisible = isVisible;
-                }
-            }
-        }
+        ContentNode.X = ChildIndent;
+        ConfigurationLayout.SetWidth(ContentNode, Math.Max(0.0f, Width - ChildIndent));
     }
 }

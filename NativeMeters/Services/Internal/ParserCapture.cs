@@ -20,17 +20,18 @@ internal sealed class ParserCapture : IDisposable
     public string? FilePath { get; private set; }
     public bool IsActive => writer != null;
 
+    internal static string GetDirectory()
+        => Directory.CreateDirectory(Path.Combine(Service.PluginInterface.GetPluginConfigDirectory(), "Debug", "Captures")).FullName;
+
     public string Start()
     {
-        if (!System.Config.General.DebugEnabled) throw new InvalidOperationException("Parser capture requires Debug Mode.");
+        if (!System.Config.General.DebugEnabled) throw new InvalidOperationException("Allow parser captures under General > Troubleshooting first.");
 
         lock (gate)
         {
             if (writer != null) return FilePath!;
 
-            var directory = Path.Combine(Service.PluginInterface.GetPluginConfigDirectory(), "Debug", "Captures");
-            Directory.CreateDirectory(directory);
-            var path = Path.Combine(directory, $"NativeMeters-{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}.jsonl");
+            var path = Path.Combine(GetDirectory(), $"NativeMeters-{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}.jsonl");
             writer = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read), new UTF8Encoding(false));
             writer.NewLine = "\n";
             FilePath = path;

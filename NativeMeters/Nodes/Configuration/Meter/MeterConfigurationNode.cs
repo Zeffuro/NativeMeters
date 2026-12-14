@@ -1,5 +1,7 @@
 using System;
-using KamiToolKit.Components.ConfigurationNodes;
+using KamiToolKit.Controls.ConfigurationNodes;
+using KamiToolKit.UI.Nodes.Components;
+using KamiToolKit.UI.Nodes.Layout;
 using NativeMeters.Configuration;
 using NativeMeters.Localization;
 
@@ -9,11 +11,14 @@ public class MeterConfigurationNode : EntryConfigurationNode<MeterSettings>
 {
     private readonly MeterDefinitionConfigurationNode activeNode;
 
-    internal MeterConfigurationNode(MeterImportConfirmationAddon importConfirmation, Action<MeterSettings>? onNameChanged = null)
+    internal ScrollingNode<VerticalListNode> EditorScroll => activeNode.EditorScroll;
+
+    internal MeterConfigurationNode(MeterImportConfirmationAddon importConfirmation,
+        Action<MeterSettings>? onLabelChanged = null)
     {
         SelectAnItemTextNode.String = Loc.Get("MeterSelectOrCreate");
 
-        activeNode = new MeterDefinitionConfigurationNode(importConfirmation, onNameChanged);
+        activeNode = new MeterDefinitionConfigurationNode(importConfirmation, onLabelChanged);
         activeNode.AttachNode(ConfigurationContentNode);
     }
 

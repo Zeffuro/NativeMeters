@@ -1,87 +1,47 @@
 using System;
-using System.Linq;
-using System.Numerics;
-using KamiToolKit.Nodes;
-using NativeMeters.Localization;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.Core.Enums;
 using NativeMeters.Configuration;
 using NativeMeters.Configuration.Persistence;
-using NativeMeters.Nodes.Input;
-using CheckboxNode = NativeMeters.Nodes.Input.SyncedCheckboxNode;
+using NativeMeters.Localization;
 
 namespace NativeMeters.Nodes.Configuration.Connection;
 
-internal sealed class InternalParserConfigurationNode : TabbedVerticalListNode
+internal static class InternalParserConfigurationNode
 {
-    private const float RowWidth = 400.0f;
-    private const float LabelWidth = 190.0f;
-
-    public InternalParserConfigurationNode()
+    public static IndentedListNode Build()
     {
         var config = System.Config.InternalParser;
-        ItemSpacing = 2;
-        FitWidth = true;
+        var builder = new NodeBuilder<IndentedListNode>();
+        var list = builder.Build();
+        list.ItemSpacing = 2;
+        builder.CategoryLabel(Loc.Get("ConnectionParserOptions"), out var heading);
+        heading.Height = 18;
+        list.AddTab(1);
 
-        AddNode(new CategoryTextNode
+        var filter = ConfigurationRowNode.Create(Loc.Get("ConnectionParseFilter"), 360, 190);
+        filter.Combo([.. Enum.GetValues<ParseFilter>()], config.ParseFilter, option =>
         {
-            Height = 18,
-            String = Loc.Get("ConnectionParserOptions"),
-        });
+            config.ParseFilter = option;
+            ConfigRepository.Save(System.Config);
+        }, value => Loc.EnumLabel(value), node => node.LayoutFill = LayoutFill.Disabled);
 
-        AddTab(1);
-
-        AddNode([
-            new LabeledEnumDropdownNode<ParseFilter>
+        builder.AddNode(filter.Build())
+            .Checkbox(Loc.Get("ConnectionMergePets"), config.MergePetDamage, value =>
             {
-                Size = new Vector2(RowWidth, 28),
-                LabelWidth = LabelWidth,
-                LabelText = Loc.Get("ConnectionParseFilter"),
-                Options = Enum.GetValues<ParseFilter>().ToList(),
-                SelectedOption = config.ParseFilter,
-                OnOptionSelected = option =>
-                {
-                    config.ParseFilter = option;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-            new CheckboxNode
+                config.MergePetDamage = value;
+                ConfigRepository.Save(System.Config);
+            }, node => node.TextTooltip = Loc.Get("ConnectionMergePetsHelp"))
+            .Checkbox(Loc.Get("ConnectionUseYou"), config.UseYouForLocalPlayer, value =>
             {
-                Size = new Vector2(RowWidth, 20),
-                String = Loc.Get("ConnectionMergePets"),
-                IsChecked = config.MergePetDamage,
-                TextTooltip = Loc.Get("ConnectionMergePetsHelp"),
-                OnClick = isChecked =>
-                {
-                    config.MergePetDamage = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-            new CheckboxNode
+                config.UseYouForLocalPlayer = value;
+                ConfigRepository.Save(System.Config);
+            }, node => node.TextTooltip = Loc.Get("ConnectionUseYouHelp"))
+            .Checkbox(Loc.Get("ConnectionSeparateCompanions"), config.ShowCompanions, value =>
             {
-                Size = new Vector2(RowWidth, 20),
-                String = Loc.Get("ConnectionUseYou"),
-                IsChecked = config.UseYouForLocalPlayer,
-                TextTooltip = Loc.Get("ConnectionUseYouHelp"),
-                OnClick = isChecked =>
-                {
-                    config.UseYouForLocalPlayer = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-            new CheckboxNode
-            {
-                Size = new Vector2(RowWidth, 20),
-                String = Loc.Get("ConnectionSeparateCompanions"),
-                IsChecked = config.ShowCompanions,
-                TextTooltip = Loc.Get("ConnectionSeparateCompanionsHelp"),
-                OnClick = isChecked =>
-                {
-                    config.ShowCompanions = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-        ]);
-
-        SubtractTab(1);
-        RecalculateLayout();
+                config.ShowCompanions = value;
+                ConfigRepository.Save(System.Config);
+            }, node => node.TextTooltip = Loc.Get("ConnectionSeparateCompanionsHelp"));
+        return list;
     }
 }

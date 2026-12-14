@@ -1,5 +1,5 @@
 using System;
-using KamiToolKit.Nodes;
+using KamiToolKit.UI.Nodes.Components;
 
 namespace NativeMeters.Nodes.Input;
 

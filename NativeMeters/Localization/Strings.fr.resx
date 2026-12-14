@@ -322,11 +322,10 @@ Désactivez cette option pour les afficher séparément.</value>
   <data name="ConnectionParserWarning" xml:space="preserve">
     <value>Analyse interne (expérimentale)
 
-• Les dégâts et soins périodiques sont estimés.
-  Écart attendu avec ACT/IINACT : environ 5 à 10 %.
-• Les effets actifs servent à attribuer les dégâts périodiques.
-  Cette attribution est approximative si l’équipe en cumule plusieurs.
-Pour plus de précision, utilisez ACT/IINACT.</value>
+Lorsque plusieurs DoT se superposent,
+la part de dégâts de chaque joueur est
+estimée. Les soins périodiques de source
+inconnue comptent comme des auto-soins.</value>
   </data>
   <data name="ConnectionReconnect" xml:space="preserve">
     <value>Reconnecter</value>
@@ -598,6 +597,18 @@ Pour plus de précision, utilisez ACT/IINACT.</value>
   <data name="Enum_ParseFilter_Self" xml:space="preserve">
     <value>Moi (et mes familiers)</value>
   </data>
+  <data name="Enum_PartyListMenuIcon_Bubble" xml:space="preserve">
+    <value>Bulle d’exclamation</value>
+  </data>
+  <data name="Enum_PartyListMenuIcon_Cog" xml:space="preserve">
+    <value>Engrenage</value>
+  </data>
+  <data name="Enum_PartyListMenuSide_Left" xml:space="preserve">
+    <value>Gauche</value>
+  </data>
+  <data name="Enum_PartyListMenuSide_Right" xml:space="preserve">
+    <value>Droite</value>
+  </data>
   <data name="Enum_PartyListMeterAnchor_HpBar" xml:space="preserve">
     <value>Barre de PV</value>
   </data>
@@ -721,17 +732,20 @@ Pour plus de précision, utilisez ACT/IINACT.</value>
   <data name="Enum_TextFlags_WordWrap" xml:space="preserve">
     <value>Retour à la ligne</value>
   </data>
+  <data name="GeneralAllowParserCaptures" xml:space="preserve">
+    <value>Autoriser les captures de l’analyseur</value>
+  </data>
   <data name="GeneralBreakdownParser" xml:space="preserve">
     <value>Utiliser l’analyse interne pour les détails, même avec ACT/IINACT</value>
+  </data>
+  <data name="GeneralCaptureFolderFailed" xml:space="preserve">
+    <value>Impossible d’ouvrir le dossier des captures : {0}</value>
   </data>
   <data name="GeneralClearAct" xml:space="preserve">
     <value>Effacer aussi ACT à la remise à zéro du compteur</value>
   </data>
   <data name="GeneralClearMeter" xml:space="preserve">
     <value>Effacer les données</value>
-  </data>
-  <data name="GeneralDebugMode" xml:space="preserve">
-    <value>Mode de débogage</value>
   </data>
   <data name="GeneralEnabled" xml:space="preserve">
     <value>Activé</value>
@@ -767,6 +781,16 @@ Pour plus de précision, utilisez ACT/IINACT.</value>
   <data name="GeneralLanguageGame" xml:space="preserve">
     <value>Utiliser la langue du jeu</value>
   </data>
+  <data name="GeneralOpenCaptureFolder" xml:space="preserve">
+    <value>Ouvrir le dossier</value>
+  </data>
+  <data name="GeneralParserCaptureHelp" xml:space="preserve">
+    <value>L’analyseur interne doit être actif.
+Utilisez les boutons ou les commandes ci-dessous pour démarrer
+et arrêter la capture.
+Les fichiers locaux contiennent les événements de combat, les noms
+et les identifiants des personnages, même en mode confidentiel.</value>
+  </data>
   <data name="GeneralPreview" xml:space="preserve">
     <value>Aperçu</value>
   </data>
@@ -786,8 +810,17 @@ Pour plus de précision, utilisez ACT/IINACT.</value>
     <value>Réinitialiser les paramètres
 (maintenir le bouton pour confirmer)</value>
   </data>
+  <data name="GeneralStartCapture" xml:space="preserve">
+    <value>Lancer la capture</value>
+  </data>
+  <data name="GeneralStopCapture" xml:space="preserve">
+    <value>Arrêter la capture</value>
+  </data>
   <data name="GeneralSwitchLive" xml:space="preserve">
     <value>Afficher le combat en cours dès qu’il commence</value>
+  </data>
+  <data name="GeneralTroubleshooting" xml:space="preserve">
+    <value>Dépannage</value>
   </data>
   <data name="HudDisconnected" xml:space="preserve">
     <value>Aucune connexion à ACT/IINACT</value>
@@ -1224,6 +1257,24 @@ K.O. : {3}</value>
   <data name="PartyListMemberText" xml:space="preserve">
     <value>Texte des équipiers</value>
   </data>
+  <data name="PartyListMenuIcon" xml:space="preserve">
+    <value>Icône du bouton :</value>
+  </data>
+  <data name="PartyListMenuOffset" xml:space="preserve">
+    <value>Décalage du bouton :</value>
+  </data>
+  <data name="PartyListMenuOnText" xml:space="preserve">
+    <value>Ouvrir le menu contextuel en cliquant sur le texte du compteur</value>
+  </data>
+  <data name="PartyListMenuOpacity" xml:space="preserve">
+    <value>Opacité du bouton (%)</value>
+  </data>
+  <data name="PartyListMenuSide" xml:space="preserve">
+    <value>Côté du bouton :</value>
+  </data>
+  <data name="PartyListMenuTooltip" xml:space="preserve">
+    <value>Options de NativeMeters</value>
+  </data>
   <data name="PartyListMeter" xml:space="preserve">
     <value>Compteur de la liste des équipiers</value>
   </data>
@@ -1281,6 +1332,9 @@ K.O. : {3}</value>
   </data>
   <data name="PartyListShowRaid" xml:space="preserve">
     <value>Afficher le DPS du raid</value>
+  </data>
+  <data name="PartyListShowMenu" xml:space="preserve">
+    <value>Afficher le bouton</value>
   </data>
   <data name="PartyListShowSelf" xml:space="preserve">
     <value>Afficher pour soi</value>
@@ -1360,8 +1414,26 @@ K.O. : {3}</value>
   <data name="PresetPartyCards" xml:space="preserve">
     <value>Cartes d’équipe</value>
   </data>
+  <data name="PreviewAll" xml:space="preserve">
+    <value>Aperçu global</value>
+  </data>
   <data name="PreviewBoss" xml:space="preserve">
     <value>Boss d’exemple</value>
+  </data>
+  <data name="PreviewLive" xml:space="preserve">
+    <value>En direct</value>
+  </data>
+  <data name="PreviewMoving" xml:space="preserve">
+    <value>Animé</value>
+  </data>
+  <data name="PreviewRefresh" xml:space="preserve">
+    <value>Nouvel exemple</value>
+  </data>
+  <data name="PreviewRefreshAll" xml:space="preserve">
+    <value>Nouveaux exemples</value>
+  </data>
+  <data name="PreviewStatic" xml:space="preserve">
+    <value>Statique</value>
   </data>
   <data name="PreviewZone" xml:space="preserve">
     <value>Zone d’exemple</value>

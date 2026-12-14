@@ -1,214 +1,108 @@
 using System;
 using System.Diagnostics;
-using System.Linq;
 using System.Numerics;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Enums;
-using KamiToolKit.Classes;
-using KamiToolKit.Nodes;
-using KamiToolKit.Nodes.Simplified;
-using NativeMeters.Localization;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Components;
 using NativeMeters.Configuration;
 using NativeMeters.Configuration.Persistence;
+using NativeMeters.Localization;
 using NativeMeters.Models;
-using NativeMeters.Nodes.Input;
 using NativeMeters.Services;
-using CheckboxNode = NativeMeters.Nodes.Input.SyncedCheckboxNode;
 
 namespace NativeMeters.Nodes.Configuration.Connection;
 
-internal sealed class ConnectionConfigurationNode : TabbedVerticalListNode
+internal sealed class ConnectionConfigurationNode : IndentedListNode
 {
-    private const float RowWidth = 400.0f;
-    private const float LabelWidth = 190.0f;
-    private const float RowHeight = 28.0f;
-    private const float InlineButtonSize = 24.0f;
-    private const float InlineSpacing = 4.0f;
+    private const float LabelWidth = 190;
+    private const float ControlSpacing = 8;
+    private const float InlineControlWidth = 400 - LabelWidth - ControlSpacing;
+    private const float InlineButtonSize = 24;
+    private const float InlineSpacing = 4;
 
-    private readonly LabeledNumericInputNode reconnectIntervalSlider;
-    private readonly LabeledTextButtonNode statusNode;
-    private readonly CircleButtonNode warningButton;
-    private readonly HorizontalListNode urlContainer;
-    private readonly LabeledTextInputNode urlInputNode;
-    private readonly CircleButtonNode urlResetButton;
+    private readonly LabelTextNode statusNode = new()
+    {
+        Size = new Vector2(LabelWidth, ConfigurationLayout.ControlHeight),
+        TextFlags = TextFlags.Ellipsis,
+        String = StatusLabel(System.ActiveMeterService?.IsConnected == true),
+    };
     private bool? lastConnectionState;
     private long lastStatusCheck;
 
-    public Action<ConnectionType>? OnConnectionTypeChanged { get; set; }
-
-    public ConnectionConfigurationNode()
+    public static ConnectionConfigurationNode Build(Action<ConnectionType> onConnectionTypeChanged)
     {
-        ConnectionSettings config = System.Config.ConnectionSettings;
+        var config = System.Config.ConnectionSettings;
+        var builder = new NodeBuilder<ConnectionConfigurationNode>();
+        var list = builder.Build();
+        list.ItemSpacing = 2;
+        builder.CategoryLabel(Loc.Get("ConnectionSettings"), out var heading);
+        heading.Height = 18;
+        list.AddTab(1);
 
-        ItemSpacing = 2;
-        FitWidth = true;
+        var status = ConfigurationRowNode.Create(list.statusNode, 180);
+        status.TextButton(Loc.Get("ConnectionReconnect"), OnReconnectClicked, button => button.NavUp = 2);
 
-
-        AddNode(new CategoryTextNode
+        var url = ConfigurationRowNode.Create(Loc.Get("ConnectionUrl"), InlineControlWidth, LabelWidth,
+            ConfigurationLayout.TextInputHeight);
+        url.InputText(static _ => { }, out var input, config.WebSocketUrl, node =>
         {
-            Height = 18,
-            String = Loc.Get("ConnectionSettings"),
+            node.Width = InlineControlWidth;
+            node.OnInputComplete = text => SaveUrl(text.ToString());
         });
-
-        AddTab(1);
-
-        statusNode = new LabeledTextButtonNode
+        url.Spacer(InlineSpacing).CircleButton(CircleButtonIcon.Undo, () =>
         {
-            Size = new Vector2(RowWidth, RowHeight),
-            LabelWidth = LabelWidth,
-            OnClick = OnReconnectClicked,
-            LabelText = Loc.Get("ConnectionDisconnected"),
-            ButtonText = Loc.Get("ConnectionReconnect"),
-            NavUp = 2,
-        };
-        AddNode(statusNode);
-
-        var typeContainer = new HorizontalListNode
+            input.SetValueSilent(ConnectionSettings.DefaultWebSocketUrl);
+            SaveUrl(ConnectionSettings.DefaultWebSocketUrl);
+        }, out var reset, button =>
         {
-            Size = new Vector2(RowWidth + InlineButtonSize + InlineSpacing, RowHeight),
-            ItemSpacing = InlineSpacing,
-        };
-
-        var typeDropDown = new LabeledEnumDropdownNode<ConnectionType>
-        {
-            Size = new Vector2(RowWidth, RowHeight),
-            LabelWidth = LabelWidth,
-            LabelText = Loc.Get("ConnectionTypeLabel"),
-            Options = Enum.GetValues<ConnectionType>().ToList(),
-            SelectedOption = config.SelectedConnectionType,
-            OnOptionSelected = OnConnectionTypeSelected
-        };
-        typeContainer.AddNode(typeDropDown);
-
-        warningButton = new CircleButtonNode
-        {
-            Icon = CircleButtonIcon.Exclamation,
-            Size = new Vector2(InlineButtonSize),
-            IsVisible = config.SelectedConnectionType == ConnectionType.Internal,
-            TextTooltip = Loc.Get("ConnectionParserWarning"),
-        };
-        typeContainer.AddNode(warningButton);
-
-        AddNode(typeContainer);
-
-        urlContainer = new HorizontalListNode
-        {
-            Size = new Vector2(RowWidth + InlineButtonSize + InlineSpacing, RowHeight),
-            ItemSpacing = InlineSpacing,
-            IsVisible = config.SelectedConnectionType == ConnectionType.WebSocket,
-        };
-
-        urlInputNode = new LabeledTextInputNode
-        {
-            Size = new Vector2(RowWidth, RowHeight),
-            LabelWidth = LabelWidth,
-            LabelText = Loc.Get("ConnectionUrl"),
-            Text = config.WebSocketUrl,
-            OnInputComplete = text =>
-            {
-                config.WebSocketUrl = text.ToString();
-                OnReconnectClicked();
-                ConfigRepository.Save(System.Config);
-            }
-        };
-        urlContainer.AddNode(urlInputNode);
-
-        urlResetButton = new CircleButtonNode
-        {
-            Icon = CircleButtonIcon.Undo,
-            Size = new Vector2(InlineButtonSize),
-            TextTooltip = Loc.Get("ConnectionResetUrl"),
-            OnClick = () =>
-            {
-                var defaultUrl = new ConnectionSettings().WebSocketUrl;
-                config.WebSocketUrl = defaultUrl;
-                urlInputNode.Text = defaultUrl;
-                OnReconnectClicked();
-                ConfigRepository.Save(System.Config);
-            }
-        };
-        urlContainer.AddNode(urlResetButton);
-
-        AddNode(urlContainer);
-
-        SubtractTab(1);
-        AddNode(new ResNode { Height = 10 });
-
-        AddNode(new CategoryTextNode
-        {
-            Height = 28,
-            String = Loc.Get("ConnectionLogging"),
+            button.Size = new Vector2(InlineButtonSize);
+            button.TextTooltip = Loc.Get("ConnectionResetUrl");
         });
+        reset.Y = (ConfigurationLayout.TextInputHeight - InlineButtonSize) / 2;
+        var urlRow = url.Build();
+        urlRow.IsVisible = config.SelectedConnectionType == ConnectionType.WebSocket;
 
-        AddTab(1);
-
-        var autoReconnectCheckbox = new CheckboxNode
-        {
-            Size = Size with { Y = 20 },
-            IsVisible = true,
-            String = Loc.Get("ConnectionAutoReconnect"),
-            IsChecked = config.AutoReconnect,
-            OnClick = isChecked =>
+        CircleButtonNode warning = null!;
+        var type = ConfigurationRowNode.Create(Loc.Get("ConnectionTypeLabel"), InlineControlWidth, LabelWidth);
+        var typeRow = type.Build();
+        type.Combo([.. Enum.GetValues<ConnectionType>()], config.SelectedConnectionType, SelectType,
+                value => Loc.EnumLabel(value), node => node.LayoutFill = LayoutFill.Disabled)
+            .Spacer(InlineSpacing)
+            .CircleButton(CircleButtonIcon.Exclamation, static () => { }, out warning, button =>
             {
-                config.AutoReconnect = isChecked;
-                reconnectIntervalSlider?.IsEnabled = isChecked;
-                ConfigRepository.Save(System.Config);
-            }
-        };
-        AddNode(autoReconnectCheckbox);
+                button.Size = new Vector2(InlineButtonSize);
+                button.IsVisible = config.SelectedConnectionType == ConnectionType.Internal;
+                button.TextTooltip = Loc.Get("ConnectionParserWarning");
+            });
 
-        reconnectIntervalSlider = new LabeledNumericInputNode
+        builder.AddNode(status.Build()).AddNode(typeRow).AddNode(urlRow);
+        Service.Framework.Update += list.OnFrameworkUpdate;
+        return list;
+
+        void SelectType(ConnectionType selected)
         {
-            Size = new Vector2(RowWidth, RowHeight),
-            LabelWidth = LabelWidth,
-            LabelText = Loc.Get("ConnectionInterval"),
-            Min = 1,
-            Max = 60,
-            Value = config.AutoReconnectInterval,
-            IsEnabled = config.AutoReconnect,
-            OnValueUpdate = value =>
-            {
-                config.AutoReconnectInterval = value;
-                ConfigRepository.Save(System.Config);
-            }
-        };
-        AddNode(reconnectIntervalSlider);
+            ConnectionSelection.Apply(selected);
+            ConfigRepository.Save(System.Config);
 
-        var logErrorsCheckbox = new CheckboxNode
+            warning.IsVisible = selected == ConnectionType.Internal;
+            typeRow.UpdateLayout();
+            urlRow.IsVisible = input.IsVisible = reset.IsVisible = selected == ConnectionType.WebSocket;
+            list.UpdateLayout();
+            onConnectionTypeChanged(selected);
+        }
+
+        void SaveUrl(string value)
         {
-            Size = Size with { Y = 20 },
-            IsVisible = true,
-            String = Loc.Get("ConnectionLogErrors"),
-            IsChecked = config.LogConnectionErrors,
-            OnClick = isChecked =>
-            {
-                config.LogConnectionErrors = isChecked;
-                ConfigRepository.Save(System.Config);
-            }
-        };
-        AddNode(logErrorsCheckbox);
-
-        SubtractTab(1);
-
-        Service.Framework.Update += OnFrameworkUpdate;
+            config.WebSocketUrl = value;
+            OnReconnectClicked();
+            ConfigRepository.Save(System.Config);
+        }
     }
 
-    private void OnConnectionTypeSelected(ConnectionType selected)
-    {
-        ConnectionSelection.Apply(selected);
-        ConfigRepository.Save(System.Config);
-
-        warningButton.IsVisible = selected == ConnectionType.Internal;
-        urlContainer.IsVisible = selected == ConnectionType.WebSocket;
-        urlInputNode.IsVisible = selected == ConnectionType.WebSocket;
-        urlResetButton.IsVisible = selected == ConnectionType.WebSocket;
-
-        OnConnectionTypeChanged?.Invoke(selected);
-        RecalculateLayout();
-    }
-
-    private void OnReconnectClicked()
+    private static void OnReconnectClicked()
     {
         if (System.Config.ConnectionSettings.SelectedConnectionType == ConnectionType.Internal)
         {
@@ -240,11 +134,11 @@ internal sealed class ConnectionConfigurationNode : TabbedVerticalListNode
 
         lastConnectionState = isConnected;
 
-        statusNode.LabelText = isConnected ? Loc.Get("ConnectionConnected") : Loc.Get("ConnectionDisconnected");
-        statusNode.LabelTextColor = isConnected
-            ? ColorHelper.GetColor(46)
-            : ColorHelper.GetColor(14);
+        statusNode.String = StatusLabel(isConnected);
     }
+
+    private static string StatusLabel(bool connected)
+        => connected ? Loc.Get("ConnectionConnected") + " ✓" : Loc.Get("ConnectionDisconnected") + " ×";
 
     protected override void Dispose(bool isNativeDestructor)
     {

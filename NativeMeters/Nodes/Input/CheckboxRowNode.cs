@@ -1,8 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
-using KamiToolKit.BaseTypes;
-using KamiToolKit.Nodes;
+using KamiToolKit.UI.Nodes;
 using Lumina.Text.ReadOnly;
 using NativeMeters.Nodes.Configuration;
 
@@ -14,10 +13,7 @@ internal class CheckboxRowNode : ResNode, IConfigurationNavigationNode
 
     public CheckboxRowNode()
     {
-        checkboxNode = new SyncedCheckboxNode
-        {
-            DisableAutoResize = true,
-        };
+        checkboxNode = new SyncedCheckboxNode();
         checkboxNode.AttachNode(this);
 
         Height = 28.0f;

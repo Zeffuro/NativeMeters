@@ -1,14 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
-using KamiToolKit.Enums;
-using KamiToolKit.Nodes;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.Core.Interfaces;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Nodes.Components;
 using NativeMeters.Localization;
 using NativeMeters.Nodes.Configuration;
 
 namespace NativeMeters.Nodes.Input;
 
-public abstract class LabeledDropdownRowNode<T, TControl> : LabeledControlRowNode<TControl>
+public abstract class LabeledDropdownRowNode<T, TControl> : LabeledControlRowNode<TControl>, INavigationChildren, INavigationUpdatable
     where TControl : DropDownNode<T>
 {
     private const float ArrowSize = 18.0f;
@@ -84,6 +86,31 @@ public abstract class LabeledDropdownRowNode<T, TControl> : LabeledControlRowNod
             ControlNode.Options = value;
             if (stepButtons.HasValue) OnSizeChanged();
         }
+    }
+
+    IEnumerable<NodeBase> INavigationChildren.NavigationChildren
+        => stepButtonsFit && stepButtons is { } buttons
+            ? [buttons.Previous, ControlNode, buttons.Next]
+            : [ControlNode];
+
+    IEnumerable<INavigationTarget> INavigationChildren.GetNavigationTargets(NavigationEdge edge)
+    {
+        if (stepButtonsFit && stepButtons is { } buttons)
+        {
+            if (edge == NavigationEdge.Left) return [buttons.Previous];
+            if (edge == NavigationEdge.Right) return [buttons.Next];
+            return [ControlNode, buttons.Previous, buttons.Next];
+        }
+        return [ControlNode];
+    }
+
+    void INavigationUpdatable.UpdateNavigation()
+    {
+        if (!stepButtonsFit || stepButtons is not { } buttons) return;
+
+        buttons.Previous.NavRight = buttons.Next.NavLeft = ControlNode.NavIndex;
+        ControlNode.NavLeft = buttons.Previous.NavIndex;
+        ControlNode.NavRight = buttons.Next.NavIndex;
     }
 
     public override IEnumerable<ConfigurationNavigationTarget> GetNavigationTargets()

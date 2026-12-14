@@ -1,8 +1,12 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Classes;
-using KamiToolKit.Nodes;
-using KamiToolKit.Nodes.Simplified;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.Core.Layout;
+using KamiToolKit.UI;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Layout;
 using NativeMeters.Localization;
 using NativeMeters.Models;
 using NativeMeters.Models.Breakdown;
@@ -10,56 +14,44 @@ using NativeMeters.Tags.Formatting;
 
 namespace NativeMeters.Nodes.Breakdown;
 
-public sealed class EncounterSummaryBarNode : SimpleComponentNode
+public sealed class EncounterSummaryBarNode : GridNode, ILayoutFiller
 {
     private static readonly NumericFormatter Formatter = new();
 
-    private readonly TextNode primaryValueText;
-    private readonly TextNode secondaryValueText;
-    private readonly TextNode durationText;
+    private TextNode primaryValueText = null!;
+    private TextNode secondaryValueText = null!;
+    private TextNode durationText = null!;
 
-    private const float TextY = 4f;
-    private const float TextHeight = 20f;
+    public LayoutFill LayoutFill { get; set; } = LayoutFill.Horizontal;
 
+    [SetsRequiredMembers]
     public EncounterSummaryBarNode()
     {
-        primaryValueText = new TextNode
-        {
-            Position = new Vector2(8, TextY),
-            Size = new Vector2(140, TextHeight),
-            FontSize = 14,
-            FontType = FontType.Axis,
-            TextFlags = TextFlags.Edge,
-            AlignmentType = AlignmentType.Left,
-            TextColor = ColorHelper.GetColor(50),
-        };
-        primaryValueText.AttachNode(this);
+        GridSize = new(3, 1);
+        Height = 20;
+        Y = 4;
+    }
 
-        secondaryValueText = new TextNode
-        {
-            Position = new Vector2(0, TextY),
-            Size = new Vector2(120, TextHeight),
-            FontSize = 13,
-            FontType = FontType.Axis,
-            TextFlags = TextFlags.Edge,
-            AlignmentType = AlignmentType.Center,
-            TextColor = new Vector4(0.85f, 0.85f, 0.85f, 1f),
-        };
-        secondaryValueText.AttachNode(this);
+    public static EncounterSummaryBarNode Build()
+    {
+        var builder = new NodeBuilder<EncounterSummaryBarNode>();
+        var bar = builder.Build();
+        bar.primaryValueText = Value(AlignmentType.Left, 14, ColorHelper.GetColor(8));
+        bar.secondaryValueText = Value(AlignmentType.Center, 14, ColorHelper.GetColor(2));
+        bar.durationText = Value(AlignmentType.Right, 12, ColorHelper.GetColor(2));
+        return bar;
 
-        durationText = new TextNode
+        TextNode Value(AlignmentType alignment, uint fontSize, Vector4 color)
         {
-            Position = new Vector2(0, TextY),
-            Size = new Vector2(120, TextHeight),
-            FontSize = 12,
-            FontType = FontType.Axis,
-            TextFlags = TextFlags.Edge,
-            AlignmentType = AlignmentType.Right,
-            TextColor = new Vector4(0.65f, 0.65f, 0.65f, 1f),
-        };
-        durationText.AttachNode(this);
-
-        Size = new Vector2(560, 28);
+            builder.Text(string.Empty, out var value, text =>
+            {
+                text.FontSize = fontSize;
+                text.TextFlags = TextFlags.Ellipsis;
+                text.AlignmentType = alignment;
+                text.TextColor = color;
+            });
+            return value;
+        }
     }
 
     public void Update(Encounter? encounter, BreakdownTab tab = BreakdownTab.Damage)
@@ -85,21 +77,5 @@ public sealed class EncounterSummaryBarNode : SimpleComponentNode
         }
 
         durationText.String = $"{encounter.Duration:mm\\:ss}";
-    }
-
-    protected override void OnSizeChanged()
-    {
-        base.OnSizeChanged();
-        if (primaryValueText == null) return;
-
-        float third = Width / 3f;
-        primaryValueText.Position = new Vector2(8, TextY);
-        primaryValueText.Size = new Vector2(third - 8, TextHeight);
-
-        secondaryValueText.Position = new Vector2(third, TextY);
-        secondaryValueText.Size = new Vector2(third, TextHeight);
-
-        durationText.Position = new Vector2(third * 2, TextY);
-        durationText.Size = new Vector2(third - 8, TextHeight);
     }
 }

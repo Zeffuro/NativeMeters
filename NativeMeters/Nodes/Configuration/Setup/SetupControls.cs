@@ -1,9 +1,6 @@
-using System;
-using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Classes;
-using KamiToolKit.Nodes;
-using NativeMeters.Nodes.Input;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.Core.Interfaces.Nodes;
 
 namespace NativeMeters.Nodes.Configuration.Setup;
 
@@ -20,29 +17,23 @@ internal static class SetupControls
     public const float FooterClearance = 10;
     public const float ButtonWidth = 112;
 
-    public static TabbedVerticalListNode Page(float width)
-        => new() { Width = width, FitWidth = true, ItemSpacing = Spacing, TabSize = Indent };
+    public static IndentedListNode Page(float width) => PageBuilder<IndentedListNode>(width).Build();
 
-    public static TextButtonNode FooterButton(string text, int navIndex, float width, Action click)
-        => new() { Size = new Vector2(width, 27), String = text, NavIndex = navIndex, OnClick = click };
+    public static NodeBuilder<T> PageBuilder<T>(float width, int tabs = 0) where T : IndentedListNode, new()
+    {
+        var builder = new NodeBuilder<T>();
+        var page = builder.Build();
+        page.Width = width;
+        page.ItemSpacing = Spacing;
+        page.TabSize = Indent;
+        page.TabStep = tabs;
+        page.CheckboxHeight = CheckHeight;
+        return builder;
+    }
 
-    public static TextNode Line(string text)
-        => new()
-        {
-            Height = TextHeight,
-            FontType = FontType.Axis,
-            FontSize = 14,
-            LineSpacing = 14,
-            AlignmentType = AlignmentType.Left,
-            TextFlags = TextFlags.Ellipsis,
-            TextColor = ColorHelper.GetColor(8),
-            TextOutlineColor = ColorHelper.GetColor(7),
-            String = text,
-        };
-
-    public static CheckboxRowNode Check(string text, bool value, Action<bool> changed)
-        => new() { Height = CheckHeight, String = text, IsChecked = value, OnClick = changed };
-
-    public static CategoryTextNode Section(string text)
-        => new() { TextFlags = TextFlags.Ellipsis, Height = TextHeight, String = text };
+    public static void ConfigureText(ITextNode text)
+    {
+        text.FontSize = 14;
+        text.TextFlags = TextFlags.Ellipsis;
+    }
 }

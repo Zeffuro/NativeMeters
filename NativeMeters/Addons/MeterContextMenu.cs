@@ -1,7 +1,7 @@
-using FFXIVClientStructs.FFXIV.Client.UI;
-using FFXIVClientStructs.FFXIV.Client.UI.Agent;
-using KamiToolKit.ContextMenu;
-using KamiToolKit.Enums;
+using System;
+using Dalamud.Game.Gui.ContextMenu;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.ContextMenu;
 using NativeMeters.Configuration;
 using NativeMeters.Configuration.Persistence;
 using NativeMeters.Data.Stats;
@@ -9,7 +9,7 @@ using NativeMeters.Extensions;
 using NativeMeters.Localization;
 using NativeMeters.Services;
 using NativeMeters.Utilities;
-using ContextMenu = KamiToolKit.ContextMenu.ContextMenu;
+using ContextMenu = KamiToolKit.UI.ContextMenu.ContextMenu;
 
 namespace NativeMeters.Addons;
 
@@ -22,22 +22,51 @@ public static class MeterContextMenu
         OnClick = () => { }
     };
 
-    // Temporary method, since OwnerAddon is never set for Overlays we need to set this or else the contextmenu will close immediately
-    // TODO: Figure out how to do this in the ContextMenu itself or have Kami come up with a solution
-    // The better solution is to use agentContextMenu->OpenContextMenu(false, true); in KTK when it's an overlay so it doesn't bind to the addon
-    private static unsafe void SetAgentOwnerAddon()
+    private static ContextMenu? sharedMenu;
+    private static bool opening;
+    private static bool ownsMenu;
+
+    private static ContextMenu Prepare()
     {
-        var agentContext = AgentContext.Instance();
-        agentContext->OwnerAddon = RaptureAtkUnitManager.Instance()->GetAddonByName(OverlayLayer.BehindUserInterface.Description)->Id;
+        if (sharedMenu == null)
+        {
+            sharedMenu = new ContextMenu();
+            Service.ContextMenu.OnMenuOpened += OnMenuOpened;
+        }
+
+        sharedMenu.Clear();
+        return sharedMenu;
     }
 
-    public static void Open(MeterSettings meterSettings, ContextMenu menu)
+    private static void OnMenuOpened(IMenuOpenedArgs args) => ownsMenu = opening;
+
+    private static void Show(NodeBase sourceNode, ContextMenu menu, Func<IMeterService> current)
     {
-        if (menu == null || meterSettings == null) return;
+        AddActions(menu, current);
+        opening = true;
+        try
+        {
+            menu.Open(sourceNode);
+        }
+        finally
+        {
+            opening = false;
+        }
+    }
 
-        SetAgentOwnerAddon();
+    internal static void Dispose()
+    {
+        if (sharedMenu == null) return;
+        Service.ContextMenu.OnMenuOpened -= OnMenuOpened;
+        if (ownsMenu && !Service.Framework.IsFrameworkUnloading) sharedMenu.Close();
+        sharedMenu.Dispose();
+        sharedMenu = null;
+        ownsMenu = false;
+    }
 
-        menu.Clear();
+    public static void Open(NodeBase sourceNode, MeterSettings meterSettings)
+    {
+        var menu = Prepare();
 
         var collapseLabel = meterSettings.IsCollapsed ? "▼ " + Loc.Get("MenuExpand") : "▲ " + Loc.Get("MenuCollapse");
         menu.AddItem(collapseLabel, () =>
@@ -60,53 +89,8 @@ public static class MeterContextMenu
             System.OverlayManager.Setup();
         });
 
-        var privacyLabel = CheckedLabel(Loc.Get("MenuPrivacy"), System.Config.General.PrivacyMode);
-        menu.AddItem(privacyLabel, () =>
-        {
-            System.Config.General.PrivacyMode = !System.Config.General.PrivacyMode;
-        });
-
-        var history = System.ActiveMeterService.GetEncounterHistory();
-        if (history.Count > 0)
-        {
-            menu.AddItem(Separator);
-
-            var historySubMenu = new ContextMenuSubItem
-            {
-                Name = Loc.Get("MenuPreviousEncounters"),
-                OnClick = () => { }
-            };
-
-            bool isLive = !System.ActiveMeterService.IsViewingHistory;
-            historySubMenu.AddItem(CheckedLabel(Loc.Get("MenuLive"), isLive), () =>
-            {
-                System.ActiveMeterService.SelectLiveEncounter();
-            });
-
-            for (int i = 0; i < history.Count; i++)
-            {
-                var encounter = history[i];
-                var capturedIndex = i;
-                bool isSelected = System.ActiveMeterService.IsViewingHistory &&
-                                  System.ActiveMeterService.SelectedHistoryIndex == capturedIndex;
-
-                var enc = encounter.Encounter;
-                var title = enc?.Title ?? Loc.Get("MenuUnknownEncounter");
-                var dur = enc?.Duration.ToString(@"mm\:ss") ?? "0:00";
-                var rdps = enc != null ? $"{enc.ENCDPS:N0}" : "0";
-
-                var label = isSelected
-                    ? $"✓ {title} ({dur}) - {rdps} rDPS"
-                    : $"{title} ({dur}) - {rdps} rDPS";
-
-                historySubMenu.AddItem(label, () =>
-                {
-                    System.ActiveMeterService.SelectEncounter(capturedIndex);
-                });
-            }
-
-            menu.AddItem(historySubMenu);
-        }
+        IMeterService Current() => System.OverlayManager.SourceFor(meterSettings);
+        AddEncounterOptions(menu, Current);
 
         var sortSubMenu = new ContextMenuSubItem
         {
@@ -126,32 +110,97 @@ public static class MeterContextMenu
 
         menu.AddItem(sortSubMenu);
 
-        menu.AddItem(Separator);
+        Show(sourceNode, menu, Current);
+    }
 
-        menu.AddItem(Loc.Get("MenuCopyClipboard"), ClipboardService.CopyEncounterSummary);
+    internal static void OpenPartyList(NodeBase sourceNode)
+    {
+        var menu = Prepare();
+        static IMeterService Current() => System.OverlayManager.SourceFor(null);
+        AddEncounterOptions(menu, Current);
+        Show(sourceNode, menu, Current);
+    }
+
+    private static void AddEncounterOptions(ContextMenu menu, Func<IMeterService> currentSource)
+    {
+        var privacyLabel = CheckedLabel(Loc.Get("MenuPrivacy"), System.Config.General.PrivacyMode);
+        menu.AddItem(privacyLabel, () =>
+        {
+            System.Config.General.PrivacyMode = !System.Config.General.PrivacyMode;
+            ConfigRepository.Save(System.Config);
+        });
+
+        var service = currentSource();
+        var history = service.GetEncounterHistory();
+        if (history.Count == 0) return;
+
+        menu.AddItem(Separator);
+        const int pageSize = 20;
+        for (var start = 0; start < history.Count; start += pageSize)
+        {
+            var end = Math.Min(start + pageSize, history.Count);
+            var name = Loc.Get("MenuPreviousEncounters");
+            var page = new ContextMenuSubItem
+            {
+                Name = history.Count <= pageSize ? name : $"{name} {start + 1}–{end}",
+                OnClick = () => { }
+            };
+            page.AddItem(CheckedLabel(Loc.Get("MenuLive"), !service.IsViewingHistory), () =>
+            {
+                if (ReferenceEquals(service, currentSource())) service.SelectLiveEncounter();
+            });
+
+            for (var i = start; i < end; i++)
+            {
+                var entry = history[i];
+                var encounter = entry.Encounter;
+                var title = encounter?.Title ?? Loc.Get("MenuUnknownEncounter");
+                var duration = encounter?.Duration.ToString(@"mm\:ss") ?? "0:00";
+                var label = $"{title} ({duration}) - {encounter?.ENCDPS ?? 0:N0} rDPS";
+                page.AddItem(CheckedLabel(label, service.SelectedHistoryIndex == i), () =>
+                {
+                    if (!ReferenceEquals(service, currentSource())) return;
+                    var current = service.GetEncounterHistory();
+                    for (var index = 0; index < current.Count; index++)
+                    {
+                        if (!ReferenceEquals(current[index], entry)) continue;
+                        service.SelectEncounter(index);
+                        break;
+                    }
+                });
+            }
+
+            menu.AddItem(page);
+        }
+    }
+
+    private static void AddActions(ContextMenu menu, Func<IMeterService> current)
+    {
+        var service = current();
+        void IfCurrent(Action action)
+        {
+            if (ReferenceEquals(service, current())) action();
+        }
+
+        menu.AddItem(Separator);
+        menu.AddItem(Loc.Get("MenuCopyClipboard"), () => IfCurrent(() => ClipboardService.CopyEncounterSummary(service)));
 
         menu.AddItem(Separator);
 
         menu.AddItem(Loc.EnumLabel(MeterButtonAction.ResetDummies), EnmityUtilities.ResetAllStrikingDummies);
 
-        menu.AddItem(Loc.Get("MenuEndEncounter"), () => System.MeterService.EndEncounter());
-        menu.AddItem(Loc.Get("MenuClearMeter"), () => System.MeterService.ClearMeter());
+        menu.AddItem(Loc.Get("MenuEndEncounter"), () => IfCurrent(service.EndEncounter));
+        menu.AddItem(Loc.Get("MenuClearMeter"), () => IfCurrent(service.ClearMeter));
 
-        if (history.Count > 0)
-        {
-            menu.AddItem(Loc.Get("MenuClearHistory"), () =>
-            {
-                System.MeterService.ClearHistory();
-            });
-        }
+        if (service.GetEncounterHistory().Count > 0)
+            menu.AddItem(Loc.Get("MenuClearHistory"), () => IfCurrent(service.ClearHistory));
 
         menu.AddItem(Separator);
 
-        menu.AddItem(Loc.EnumLabel(MeterButtonAction.DetailedBreakdown), () => System.AddonDetailedBreakdownWindow.Toggle());
+        menu.AddItem(Loc.EnumLabel(MeterButtonAction.DetailedBreakdown),
+            () => System.AddonDetailedBreakdownWindow.RequestToggle());
 
         menu.AddItem(Loc.EnumLabel(MeterButtonAction.Settings), () => System.AddonConfigurationWindow.Toggle());
-
-        menu.Open();
     }
 
     private static string CheckedLabel(string label, bool selected) => selected ? "✓ " + label : label;

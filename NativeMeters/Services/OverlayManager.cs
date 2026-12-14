@@ -3,17 +3,15 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.UiOverlay;
 using NativeMeters.Addons;
 using NativeMeters.Configuration;
 using NativeMeters.Configuration.Persistence;
 using NativeMeters.Extensions;
-using NativeMeters.Models;
 using NativeMeters.Nodes.LayoutNodes;
 
 namespace NativeMeters.Services;
 
-public class OverlayManager : IAsyncDisposable, IDisposable {
+public partial class OverlayManager : IAsyncDisposable, IDisposable {
     private bool isDisposed;
     private readonly object setupSync = new();
     private IFramework? setupFramework;
@@ -110,24 +108,25 @@ public class OverlayManager : IAsyncDisposable, IDisposable {
 
     private void DetachAndDisposeAllOnFrameworkThread()
     {
+        if (isDisposed) ClearPreviews();
         foreach (var node in activeMeters.Values)
         {
-            DetachAndDisposeOverlayNode(node, unregisterFromController: !isDisposed);
+            DetachAndDisposeOverlayNode(node);
         }
 
         activeMeters.Clear();
     }
 
-    private static void DetachAndDisposeOverlayNode(MeterListLayoutNode node, bool unregisterFromController)
+    private static void DetachAndDisposeOverlayNode(MeterListLayoutNode node)
     {
         node.OnDispose();
         node.IsVisible = false;
         node.RemoveNodeFlags(NodeFlags.EmitsEvents, NodeFlags.RespondToMouse, NodeFlags.HasCollision, NodeFlags.Focusable);
 
-        node.Dispose();
-
-        if (unregisterFromController)
-            System.OverlayController?.RemoveNode(node);
+        if (System.OverlayController is { } controller)
+            controller.RemoveNode(node);
+        else
+            node.Dispose();
     }
 
     private void SetupOnFrameworkThread()
@@ -136,8 +135,6 @@ public class OverlayManager : IAsyncDisposable, IDisposable {
 
         try
         {
-            System.OverlayController ??= new OverlayController();
-
             DetachAndDisposeAllOnFrameworkThread();
             CreateAndAttachOverlays();
         }
@@ -159,7 +156,7 @@ public class OverlayManager : IAsyncDisposable, IDisposable {
 
         var node = new MeterListLayoutNode { MeterSettings = meter, Placement = GetPlacement(meter) };
         activeMeters.Add(meter.Id, node);
-        System.OverlayController?.AddNode(node);
+        System.OverlayController.AddNode(node);
     }
 
     private bool IsCurrentMeter(MeterListLayoutNode node, MeterSettings meter)
@@ -170,7 +167,7 @@ public class OverlayManager : IAsyncDisposable, IDisposable {
     {
         if (!IsCurrentMeter(node, meter)) return;
         activeMeters.Remove(meter.Id);
-        DetachAndDisposeOverlayNode(node, unregisterFromController: true);
+        DetachAndDisposeOverlayNode(node);
         if (System.Config.Meters.Contains(meter))
             CreateAndAttachOverlay(meter);
     }
@@ -223,6 +220,7 @@ public class OverlayManager : IAsyncDisposable, IDisposable {
     internal void Tick()
     {
         if (isDisposed || Service.Framework.IsFrameworkUnloading) return;
+        UpdatePreviews();
         foreach (var nodeToCheck in activeMeters.Values)
             nodeToCheck.CheckEditAttachment();
 
@@ -295,21 +293,7 @@ public class OverlayManager : IAsyncDisposable, IDisposable {
     {
         if (isDisposed || Service.Framework.IsFrameworkUnloading) return;
 
-        IMeterService newService;
-
-        if (System.Config.General.PreviewEnabled)
-        {
-            newService = System.TestMeterService;
-        }
-        else if (System.Config.ConnectionSettings.SelectedConnectionType == ConnectionType.Internal)
-        {
-            newService = System.InternalMeterService;
-        }
-        else
-        {
-            newService = System.MeterService;
-        }
-
+        var newService = System.Config.General.PreviewEnabled ? System.TestMeterService : LiveService;
         if (System.ActiveMeterService == newService) return;
 
         System.ActiveMeterService = newService;

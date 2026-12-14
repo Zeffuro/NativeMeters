@@ -1,38 +1,33 @@
 using System;
-using System.Collections.Generic;
 using System.Numerics;
-using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Nodes;
-using KamiToolKit.Nodes.Simplified;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Layout;
+using KamiToolKit.UI.Nodes.Simplified;
 using NativeMeters.Localization;
 using NativeMeters.Models;
 using NativeMeters.Models.Breakdown;
+using NativeMeters.Nodes.Configuration;
 using NativeMeters.Tags.Formatting;
 
 namespace NativeMeters.Nodes.Breakdown;
 
-public sealed class BreakdownTableRowNode : SimpleComponentNode
+public sealed class BreakdownTableRowNode : ResNode
 {
     private static readonly NumericFormatter Formatter = new();
 
-    private static readonly Vector4 PrimaryColor = new(1f, 1f, 1f, 1f);
-    private static readonly Vector4 NormalColor = new(0.92f, 0.92f, 0.92f, 1f);
-    private static readonly Vector4 DimmedColor = new(0.82f, 0.82f, 0.82f, 1f);
-
     private readonly SimpleNineGridNode contributionBar;
     private readonly IconImageNode actionIcon;
-    private readonly List<TextNode> cellTexts = new();
-
-    private BreakdownTableLayout? layout;
-    private bool layoutInitialized;
+    private readonly HorizontalListNode cells;
+    private readonly TextNode[] cellTexts;
+    private readonly BreakdownTableLayout layout;
 
     public const float RowHeight = 26f;
     private const float IconSize = 22f;
     public const float ActionTextOffset = 30f;
 
-    public BreakdownTableRowNode()
+    public BreakdownTableRowNode(BreakdownTableLayout layout)
     {
-        RemoveInteractionFlags();
+        this.layout = layout;
 
         contributionBar = new SimpleNineGridNode
         {
@@ -59,62 +54,13 @@ public sealed class BreakdownTableRowNode : SimpleComponentNode
         };
         actionIcon.AttachNode(this);
 
-        Size = new Vector2(500, RowHeight);
-    }
-
-    private void RemoveInteractionFlags()
-    {
-        RemoveNodeFlags(NodeFlags.EmitsEvents, NodeFlags.RespondToMouse, NodeFlags.HasCollision, NodeFlags.Focusable);
-        CollisionNode.RemoveNodeFlags(NodeFlags.EmitsEvents, NodeFlags.RespondToMouse, NodeFlags.HasCollision, NodeFlags.Focusable);
-    }
-
-    public void SetLayout(BreakdownTableLayout tableLayout)
-    {
-        if (layoutInitialized && layout == tableLayout) return;
-
-        if (layoutInitialized)
-        {
-            foreach (var t in cellTexts) t.Dispose();
-            cellTexts.Clear();
-        }
-
-        layout = tableLayout;
-        layoutInitialized = true;
-
-        foreach (var col in tableLayout.VisibleColumns)
-        {
-            var textColor = col.Key switch
-            {
-                "Total" => PrimaryColor,
-                "Action" or "Pct" => NormalColor,
-                _ => DimmedColor,
-            };
-
-            var text = new TextNode
-            {
-                Size = new Vector2(col.Width > 0 ? col.Width : 60, RowHeight),
-                FontSize = 12,
-                FontType = FontType.Axis,
-                TextFlags = TextFlags.Edge,
-                AlignmentType = col.Alignment switch
-                {
-                    ColumnAlignment.Left => AlignmentType.Left,
-                    ColumnAlignment.Center => AlignmentType.Center,
-                    _ => AlignmentType.Right,
-                },
-                TextColor = textColor,
-            };
-            text.AttachNode(this);
-            cellTexts.Add(text);
-        }
-
-        RepositionCells();
+        cells = BreakdownTableCells.Build(layout, RowHeight, false, out cellTexts);
+        cells.AttachNode(this);
+        Height = RowHeight;
     }
 
     public void SetData(ActionStatView action, bool isDamageMode, double contributionPct = 0)
     {
-        if (layout == null) return;
-
         var actionName = action.ActionName;
         var actionIconId = action.ActionIconId;
 
@@ -124,22 +70,18 @@ public sealed class BreakdownTableRowNode : SimpleComponentNode
             actionIconId = 101;
         }
 
-        actionIcon.IsVisible = actionIconId > 0;
+        LayoutVisibilityScope.SetVisible(actionIcon, actionIconId > 0);
         if (actionIconId > 0) actionIcon.IconId = actionIconId;
 
+        LayoutVisibilityScope.SetVisible(contributionBar, contributionPct > 0);
         if (contributionPct > 0)
         {
-            contributionBar.IsVisible = true;
             float barWidth = (float)(Math.Min(1.0, contributionPct / 100.0) * Width);
             contributionBar.Size = new Vector2(Math.Max(30, barWidth), RowHeight);
         }
-        else
-        {
-            contributionBar.IsVisible = false;
-        }
 
         var visible = layout.VisibleColumns;
-        for (int i = 0; i < visible.Count && i < cellTexts.Count; i++)
+        for (int i = 0; i < visible.Count && i < cellTexts.Length; i++)
         {
             cellTexts[i].String = visible[i].Key switch
             {
@@ -167,32 +109,6 @@ public sealed class BreakdownTableRowNode : SimpleComponentNode
     protected override void OnSizeChanged()
     {
         base.OnSizeChanged();
-        RepositionCells();
-    }
-
-    private void RepositionCells()
-    {
-        if (layout == null || cellTexts.Count == 0) return;
-
-        contributionBar.Position = Vector2.Zero;
-
-        var resolved = layout.Resolve(Width);
-
-        for (int i = 0; i < resolved.Count && i < cellTexts.Count; i++)
-        {
-            var (col, x, w) = resolved[i];
-
-            if (col.Key == "Action")
-            {
-                cellTexts[i].Position = new Vector2(x + ActionTextOffset, 0);
-                cellTexts[i].Size = new Vector2(Math.Max(20, w - ActionTextOffset), RowHeight);
-                actionIcon.Position = new Vector2(x + 2, (RowHeight - IconSize) / 2);
-            }
-            else
-            {
-                cellTexts[i].Position = new Vector2(x, 0);
-                cellTexts[i].Size = new Vector2(w, RowHeight);
-            }
-        }
+        if (cells.Width != Width) cells.Width = Width;
     }
 }

@@ -1,96 +1,79 @@
 using System;
-using System.Linq;
-using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Nodes;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.UI.Nodes.Components;
+using KamiToolKit.UI.Nodes.Layout;
 using NativeMeters.Configuration;
-using NativeMeters.Nodes.Input;
 using NativeMeters.Localization;
+using NativeMeters.Nodes.Input;
 
 namespace NativeMeters.Nodes.Configuration.Meter.Panels;
 
 public sealed class ComponentTypographyPanel : VerticalListNode
 {
     private ComponentSettings? settings;
+    private ComponentEnumDropdownRowNode<FontType> font = null!;
+    private ComponentEnumDropdownRowNode<AlignmentType> alignment = null!;
+    private NumericInputNode fontSize = null!;
+    private LabeledTextFlagsInputNode style = null!;
 
-    private readonly LabelTextNode headerLabel;
-    private readonly ComponentEnumDropdownRowNode<FontType> fontTypeEnumDropdown;
-    private readonly LabeledTextFlagsInputNode textFlagsInput;
-    private readonly ComponentEnumDropdownRowNode<AlignmentType> alignmentEnumDropdown;
-    private readonly ComponentNumericInputRowNode fontSizeInput;
-
-    public Action? OnSettingsChanged { get; set; }
-    public Action? OnLayoutChanged { get; set; }
-
-    private bool isLoading;
-    private float? lastChildWidth;
-
-    public ComponentTypographyPanel()
+    internal static ComponentTypographyPanel Build(Action changed)
     {
-        FitContents = true;
-        ItemSpacing = 4.0f;
+        var builder = new NodeBuilder<ComponentTypographyPanel>();
+        var panel = builder.Build();
+        panel.FitContents = true;
+        panel.ItemSpacing = 2;
 
-        headerLabel = new LabelTextNode
+        panel.font = new ComponentEnumDropdownRowNode<FontType>
         {
-            String = Loc.Get("ComponentTypography"),
-            Size = new Vector2(Width, 20),
-            TextColor = new Vector4(0.7f, 0.7f, 1f, 1f)
-        };
-
-        fontTypeEnumDropdown = new ComponentEnumDropdownRowNode<FontType>
-        {
-            ShowStepButtons = true,
             LabelText = Loc.Get("ComponentFont"),
-            Size = new Vector2(Width, 28),
-            Options = Enum.GetValues<FontType>().ToList(),
-            OnOptionSelected = val =>
+            Options = [.. Enum.GetValues<FontType>()],
+            OnOptionSelected = value =>
             {
-                settings?.FontType = val;
-                OnSettingsChanged?.Invoke();
-            }
+                panel.settings?.FontType = value;
+                changed();
+            },
         };
-
-        textFlagsInput = new LabeledTextFlagsInputNode
+        panel.alignment = new ComponentEnumDropdownRowNode<AlignmentType>
         {
-            LabelText = Loc.Get("ComponentStyle"),
-            LabelWidth = 128.0f,
-            ControlSpacing = 0.0f,
-            MaximumControlWidth = float.PositiveInfinity,
-            OnValueChanged = val =>
-            {
-                settings?.TextFlags = val;
-                OnSettingsChanged?.Invoke();
-            }
-        };
-
-        alignmentEnumDropdown = new ComponentEnumDropdownRowNode<AlignmentType>
-        {
-            ShowStepButtons = true,
             LabelText = Loc.Get("ComponentAlignment"),
-            Size = new Vector2(Width, 28),
-            Options = Enum.GetValues<AlignmentType>().ToList(),
-            OnOptionSelected = val =>
+            Options = [.. Enum.GetValues<AlignmentType>()],
+            OnOptionSelected = value =>
             {
-                settings?.AlignmentType = val;
-                OnSettingsChanged?.Invoke();
-            }
+                panel.settings?.AlignmentType = value;
+                changed();
+            },
         };
 
-        fontSizeInput = new ComponentNumericInputRowNode
+        var size = ConfigurationRowNode.Create(Loc.Get("ComponentFontSize"), float.PositiveInfinity,
+            ConfigurationLayout.ComponentLabelWidth);
+        size.InputInt(14, 6, 72, value =>
         {
-            LabelText = Loc.Get("ComponentFontSize"),
-            Size = new Vector2(Width, 28),
-            Min = 6,
-            Max = 72,
-            OnValueUpdate = val =>
+            panel.settings?.FontSize = (uint)value;
+            changed();
+        }, out panel.fontSize);
+
+        panel.style = new LabeledTextFlagsInputNode
+        {
+            Height = ConfigurationLayout.ControlHeight,
+            LabelWidth = ConfigurationLayout.ComponentLabelWidth,
+            MaximumControlWidth = float.PositiveInfinity,
+            LabelText = Loc.Get("ComponentStyle"),
+            OnValueChanged = value =>
             {
-                if (settings == null || isLoading) return;
-                settings.FontSize = (uint)val;
-                OnSettingsChanged?.Invoke();
-            }
+                panel.settings?.TextFlags = value;
+                changed();
+            },
         };
 
-        AddNode([headerLabel, fontTypeEnumDropdown, alignmentEnumDropdown, fontSizeInput, textFlagsInput]);
+        builder.CategoryLabel(Loc.Get("ComponentTypography"), out var heading)
+            .AddNode(panel.font)
+            .AddNode(panel.alignment)
+            .AddNode(size.Build())
+            .AddNode(panel.style);
+        heading.HeightPadding = 0;
+        heading.Height = 20;
+        return panel;
     }
 
     public override bool IsVisible
@@ -99,52 +82,18 @@ public sealed class ComponentTypographyPanel : VerticalListNode
         set
         {
             base.IsVisible = value;
-            SetAllChildVisibility(value);
+            foreach (var row in Nodes) row.IsVisible = value;
         }
     }
 
-    public void LoadSettings(ComponentSettings componentSettings)
+    internal void LoadSettings(ComponentSettings component)
     {
-        isLoading = true;
-        settings = componentSettings;
+        settings = component;
+        if (component.Type != MeterComponentType.Text) return;
 
-        var isText = settings.Type == MeterComponentType.Text;
-        var wasVisible = IsVisible;
-
-        IsVisible = isText;
-
-        if (isText)
-        {
-            fontTypeEnumDropdown.SelectedOption = settings.FontType;
-            textFlagsInput.Value = settings.TextFlags;
-            alignmentEnumDropdown.SelectedOption = settings.AlignmentType;
-            fontSizeInput.Value = (int)settings.FontSize;
-
-            RecalculateLayout();
-        }
-
-        isLoading = false;
-        if (wasVisible != IsVisible) OnLayoutChanged?.Invoke();
-    }
-
-    protected override void OnSizeChanged()
-    {
-        if (lastChildWidth == Width) return;
-        lastChildWidth = Width;
-        base.OnSizeChanged();
-        headerLabel.Width = Width;
-        fontTypeEnumDropdown.Width = Width;
-        textFlagsInput.Width = Width;
-        alignmentEnumDropdown.Width = Width;
-        fontSizeInput.Width = Width;
-    }
-
-    private void SetAllChildVisibility(bool isVisible)
-    {
-        headerLabel.IsVisible = isVisible;
-        fontTypeEnumDropdown.IsVisible = isVisible;
-        textFlagsInput.IsVisible = isVisible;
-        alignmentEnumDropdown.IsVisible = isVisible;
-        fontSizeInput.IsVisible = isVisible;
+        font.SelectedOption = component.FontType;
+        alignment.SelectedOption = component.AlignmentType;
+        fontSize.SetValueSilent((int)component.FontSize);
+        style.Value = component.TextFlags;
     }
 }

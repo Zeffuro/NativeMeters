@@ -322,11 +322,10 @@ Bei deaktivierter Option erhalten sie eigene Einträge.</value>
   <data name="ConnectionParserWarning" xml:space="preserve">
     <value>Interner Parser (experimentell)
 
-• DoT-Schaden und HoT-Heilung werden geschätzt.
-  Abweichung von ACT/IINACT: etwa 5–10 %.
-• DoT-Ticks werden anhand aktiver Statuseffekte zugeordnet.
-  Bei mehreren Gruppen-DoTs ist die Zuordnung ungenau.
-Für genaue Werte ACT/IINACT verwenden.</value>
+Bei mehreren gleichzeitig aktiven DoTs
+schätzt der Parser den Schadensanteil
+jedes Spielers. Ist die Quelle eines HoTs
+unbekannt, zählt er als Selbstheilung.</value>
   </data>
   <data name="ConnectionReconnect" xml:space="preserve">
     <value>Neu verbinden</value>
@@ -598,6 +597,18 @@ Für genaue Werte ACT/IINACT verwenden.</value>
   <data name="Enum_ParseFilter_Self" xml:space="preserve">
     <value>Selbst (mit Begleitern)</value>
   </data>
+  <data name="Enum_PartyListMenuIcon_Bubble" xml:space="preserve">
+    <value>Ausrufezeichen</value>
+  </data>
+  <data name="Enum_PartyListMenuIcon_Cog" xml:space="preserve">
+    <value>Zahnrad</value>
+  </data>
+  <data name="Enum_PartyListMenuSide_Left" xml:space="preserve">
+    <value>Links</value>
+  </data>
+  <data name="Enum_PartyListMenuSide_Right" xml:space="preserve">
+    <value>Rechts</value>
+  </data>
   <data name="Enum_PartyListMeterAnchor_HpBar" xml:space="preserve">
     <value>LP-Balken</value>
   </data>
@@ -721,17 +732,20 @@ Für genaue Werte ACT/IINACT verwenden.</value>
   <data name="Enum_TextFlags_WordWrap" xml:space="preserve">
     <value>Wortumbruch</value>
   </data>
+  <data name="GeneralAllowParserCaptures" xml:space="preserve">
+    <value>Parser-Aufzeichnungen erlauben</value>
+  </data>
   <data name="GeneralBreakdownParser" xml:space="preserve">
     <value>Internen Parser für Details nutzen (auch mit ACT/IINACT)</value>
+  </data>
+  <data name="GeneralCaptureFolderFailed" xml:space="preserve">
+    <value>Aufnahmeordner konnte nicht geöffnet werden: {0}</value>
   </data>
   <data name="GeneralClearAct" xml:space="preserve">
     <value>ACT beim Leeren der Anzeige mit leeren</value>
   </data>
   <data name="GeneralClearMeter" xml:space="preserve">
     <value>Anzeige leeren</value>
-  </data>
-  <data name="GeneralDebugMode" xml:space="preserve">
-    <value>Debug-Modus</value>
   </data>
   <data name="GeneralEnabled" xml:space="preserve">
     <value>Aktiviert</value>
@@ -767,6 +781,15 @@ Für genaue Werte ACT/IINACT verwenden.</value>
   <data name="GeneralLanguageGame" xml:space="preserve">
     <value>Spielsprache verwenden</value>
   </data>
+  <data name="GeneralOpenCaptureFolder" xml:space="preserve">
+    <value>Ordner öffnen</value>
+  </data>
+  <data name="GeneralParserCaptureHelp" xml:space="preserve">
+    <value>Für die Aufnahme muss der interne Parser laufen.
+Zum Starten und Stoppen die Schaltflächen oder Befehle unten verwenden.
+Lokale Dateien enthalten auch im Datenschutzmodus
+Kampfereignisse, Charakternamen und IDs.</value>
+  </data>
   <data name="GeneralPreview" xml:space="preserve">
     <value>Vorschau</value>
   </data>
@@ -786,8 +809,17 @@ Für genaue Werte ACT/IINACT verwenden.</value>
     <value>Einstellungen zurücksetzen
 (zur Bestätigung gedrückt halten)</value>
   </data>
+  <data name="GeneralStartCapture" xml:space="preserve">
+    <value>Aufnahme starten</value>
+  </data>
+  <data name="GeneralStopCapture" xml:space="preserve">
+    <value>Aufnahme stoppen</value>
+  </data>
   <data name="GeneralSwitchLive" xml:space="preserve">
     <value>Bei Kampfbeginn zur Live-Ansicht wechseln</value>
+  </data>
+  <data name="GeneralTroubleshooting" xml:space="preserve">
+    <value>Fehlerbehebung</value>
   </data>
   <data name="HudDisconnected" xml:space="preserve">
     <value>Keine Verbindung zu ACT/IINACT</value>
@@ -1224,6 +1256,24 @@ K. o.: {3}</value>
   <data name="PartyListMemberText" xml:space="preserve">
     <value>Mitgliedertext</value>
   </data>
+  <data name="PartyListMenuIcon" xml:space="preserve">
+    <value>Symbol:</value>
+  </data>
+  <data name="PartyListMenuOffset" xml:space="preserve">
+    <value>Versatz:</value>
+  </data>
+  <data name="PartyListMenuOnText" xml:space="preserve">
+    <value>Kontextmenü bei Klick auf den Meter-Text öffnen</value>
+  </data>
+  <data name="PartyListMenuOpacity" xml:space="preserve">
+    <value>Deckkraft (%)</value>
+  </data>
+  <data name="PartyListMenuSide" xml:space="preserve">
+    <value>Seite:</value>
+  </data>
+  <data name="PartyListMenuTooltip" xml:space="preserve">
+    <value>NativeMeters-Optionen</value>
+  </data>
   <data name="PartyListMeter" xml:space="preserve">
     <value>Anzeige in der Gruppenliste</value>
   </data>
@@ -1281,6 +1331,9 @@ K. o.: {3}</value>
   </data>
   <data name="PartyListShowRaid" xml:space="preserve">
     <value>Raid-DPS anzeigen</value>
+  </data>
+  <data name="PartyListShowMenu" xml:space="preserve">
+    <value>Schaltfläche anzeigen</value>
   </data>
   <data name="PartyListShowSelf" xml:space="preserve">
     <value>Für eigenen Charakter anzeigen</value>
@@ -1360,8 +1413,26 @@ K. o.: {3}</value>
   <data name="PresetPartyCards" xml:space="preserve">
     <value>Gruppenkarten</value>
   </data>
+  <data name="PreviewAll" xml:space="preserve">
+    <value>Vorschau für alle</value>
+  </data>
   <data name="PreviewBoss" xml:space="preserve">
     <value>Beispielboss</value>
+  </data>
+  <data name="PreviewLive" xml:space="preserve">
+    <value>Live</value>
+  </data>
+  <data name="PreviewMoving" xml:space="preserve">
+    <value>Dynamisch</value>
+  </data>
+  <data name="PreviewRefresh" xml:space="preserve">
+    <value>Neue Beispieldaten</value>
+  </data>
+  <data name="PreviewRefreshAll" xml:space="preserve">
+    <value>Neue Beispieldaten</value>
+  </data>
+  <data name="PreviewStatic" xml:space="preserve">
+    <value>Statisch</value>
   </data>
   <data name="PreviewZone" xml:space="preserve">
     <value>Beispielgebiet</value>

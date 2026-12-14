@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Numerics;
 using Dalamud.Interface;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Classes;
+using KamiToolKit.UI;
 using NativeMeters.Data.Stats;
 using NativeMeters.Models;
 

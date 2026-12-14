@@ -1,8 +1,7 @@
 using System.Numerics;
-using KamiToolKit.Enums;
-using KamiToolKit.ContextMenu;
-using KamiToolKit.Nodes;
-using KamiToolKit.Nodes.Simplified;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.UI.Nodes.Components;
+using KamiToolKit.UI.Nodes.Simplified;
 using NativeMeters.Addons;
 using NativeMeters.Configuration;
 using NativeMeters.Localization;
@@ -16,7 +15,6 @@ public class HeaderMenuButtonNode : SimpleComponentNode
     private readonly record struct ButtonAppearance(CircleButtonIcon Icon, string Tooltip);
 
     private readonly CircleButtonNode _menuButton;
-    private readonly ContextMenu _contextMenu;
     private ButtonAppearance currentAppearance = new(CircleButtonIcon.GearCog, "Context Menu");
 
     public MeterSettings? MeterSettings { get; set; }
@@ -24,8 +22,6 @@ public class HeaderMenuButtonNode : SimpleComponentNode
 
     public HeaderMenuButtonNode()
     {
-        _contextMenu = new ContextMenu();
-
         _menuButton = new CircleButtonNode
         {
             Icon = CircleButtonIcon.GearCog,
@@ -71,13 +67,13 @@ public class HeaderMenuButtonNode : SimpleComponentNode
                 EnmityUtilities.ResetAllStrikingDummies();
                 break;
             case MeterButtonAction.DetailedBreakdown:
-                System.AddonDetailedBreakdownWindow.Toggle();
+                System.AddonDetailedBreakdownWindow.RequestToggle();
                 break;
             case MeterButtonAction.Settings:
                 System.AddonConfigurationWindow.Toggle();
                 break;
             case MeterButtonAction.CopyEncounterSummary:
-                ClipboardService.CopyEncounterSummary();
+                ClipboardService.CopyEncounterSummary(System.OverlayManager.SourceFor(MeterSettings));
                 break;
             default:
                 OpenContextMenu();
@@ -89,7 +85,7 @@ public class HeaderMenuButtonNode : SimpleComponentNode
     {
         if (MeterSettings != null)
         {
-            MeterContextMenu.Open(MeterSettings, _contextMenu);
+            MeterContextMenu.Open(_menuButton, MeterSettings);
         }
     }
 
@@ -98,15 +94,5 @@ public class HeaderMenuButtonNode : SimpleComponentNode
         base.OnSizeChanged();
         _menuButton.Size = new Vector2(Width, Height);
         _menuButton.Position = Vector2.Zero;
-    }
-
-    protected override void Dispose(bool isNativeDestructor)
-    {
-        if (!isNativeDestructor)
-        {
-            _contextMenu.Dispose();
-        }
-
-        base.Dispose(isNativeDestructor);
     }
 }
