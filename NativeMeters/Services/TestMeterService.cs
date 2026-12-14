@@ -8,13 +8,27 @@ namespace NativeMeters.Services;
 public class TestMeterService : MeterServiceBase, IDisposable
 {
     private bool disposed;
-    private readonly List<Combatant> fixedCombatants = FakeCombatantFactory.CreateFixedCombatants(40);
+    private readonly List<Combatant> fixedCombatants;
     private DateTime lastUpdate = DateTime.MinValue;
+
+    public TestMeterService()
+    {
+        fixedCombatants = FakeCombatantFactory.CreateFixedCombatants(40);
+    }
+
+    internal TestMeterService(TestMeterService source)
+    {
+        fixedCombatants = source.fixedCombatants;
+        CombatData = source.GetViewedCombatData();
+        lastUpdate = source.lastUpdate;
+    }
+
+    internal bool IsMoving { get; set; }
 
     public void Tick()
     {
-        if ((DateTime.Now - lastUpdate).TotalMilliseconds < 1000) return;
-        lastUpdate = DateTime.Now;
+        if (disposed || (!IsMoving && CombatData != null)) return;
+        if ((DateTime.Now - lastUpdate).TotalSeconds < 1) return;
 
         GenerateFakeData();
     }
@@ -23,8 +37,10 @@ public class TestMeterService : MeterServiceBase, IDisposable
 
     private void GenerateFakeData()
     {
+        lastUpdate = DateTime.Now;
         var combatants = fixedCombatants
-            .Select((combatant, i) => {
+            .Select((combatant, i) =>
+            {
                 var newCombatant = FakeCombatantFactory.CreateFakeCombatant(combatant.Name, i + 1);
                 newCombatant.Job = combatant.Job;
                 return newCombatant;

@@ -1,8 +1,10 @@
-using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Classes;
-using KamiToolKit.Interfaces;
-using KamiToolKit.Nodes;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.Core.Interfaces;
+using KamiToolKit.UI;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Layout;
 using NativeMeters.Tags;
 using NativeMeters.Localization;
 
@@ -12,62 +14,69 @@ public class TagListItemNode : ListItemNode<TagInfo>, IListItemNode
 {
     public static float ItemHeight => 46.0f;
 
-    private readonly TextNode tagTextNode;
-    private readonly TextNode exampleTextNode;
-    private readonly TextNode descTextNode;
-    private readonly TextButtonNode insertButton;
+    private readonly HorizontalListNode row;
+    private TextNode tagTextNode = null!;
+    private TextNode exampleTextNode = null!;
+    private TextNode descTextNode = null!;
 
     public TagListItemNode()
     {
-        tagTextNode = new TextNode {
-            FontSize = 14,
-            AlignmentType = AlignmentType.Left,
-            TextColor = ColorHelper.GetColor(66),
-            Position = new Vector2(4, 4),
-        };
-        tagTextNode.AttachNode(this);
+        var builder = new NodeBuilder<HorizontalListNode>();
+        row = builder.Build();
+        row.FirstItemSpacing = 4;
+        builder.VerticalList(details => details
+            .HorizontalList(title => title
+                .Text(string.Empty, out tagTextNode, node =>
+                {
+                    node.LayoutFill = LayoutFill.Horizontal;
+                    node.FontSize = 14;
+                    node.AlignmentType = AlignmentType.Left;
+                    node.TextColor = ColorHelper.GetColor(66);
+                })
+                .Spacer(6)
+                .Text(string.Empty, out exampleTextNode, node =>
+                {
+                    node.FontSize = 14;
+                    node.AlignmentType = AlignmentType.Right;
+                    node.TextColor = ColorHelper.GetColor(1);
+                })
+                .Spacer(4), line =>
+                {
+                    line.LayoutFill = LayoutFill.Disabled;
+                    line.Height = 18;
+                })
+            .Text(string.Empty, out descTextNode, node =>
+            {
+                node.FontSize = 12;
+                node.AlignmentType = AlignmentType.Left;
+                node.TextColor = ColorHelper.GetColor(3);
+            }), column =>
+            {
+                column.LayoutFill = LayoutFill.Horizontal;
+                column.FirstItemSpacing = 4;
+                column.ItemSpacing = 2;
+                column.Height = ItemHeight;
+            })
+            .Spacer(6)
+            .TextButton(Loc.Get("TagInsert"), Insert, out var insert)
+            .Spacer(5);
 
-        exampleTextNode = new TextNode {
-            FontSize = 14,
-            AlignmentType = AlignmentType.Right,
-            TextColor = ColorHelper.GetColor(1),
-            Position = new Vector2(0, 4),
-        };
-        exampleTextNode.AttachNode(this);
+        exampleTextNode.Width = 120;
+        descTextNode.Height = 18;
+        insert.Width = 60;
+        insert.Y = (ItemHeight - insert.Height) / 2;
+        row.AttachNode(this);
+    }
 
-        descTextNode = new TextNode {
-            FontSize = 12,
-            AlignmentType = AlignmentType.Left,
-            TextColor = ColorHelper.GetColor(3),
-            Position = new Vector2(4, 24),
-        };
-        descTextNode.AttachNode(this);
-
-        insertButton = new TextButtonNode {
-            String = Loc.Get("TagInsert"),
-            Size = new Vector2(60, 24),
-            OnClick = () => {
-                if (ItemData != null)
-                    System.TagSearchAddon.OnInsertClicked?.Invoke(ItemData.Tag);
-            }
-        };
-        insertButton.AttachNode(this);
+    private void Insert()
+    {
+        if (ItemData is { } info) System.TagSearchAddon.OnInsertClicked?.Invoke(info.Tag);
     }
 
     protected override void OnSizeChanged()
     {
         base.OnSizeChanged();
-
-        insertButton.Position = new Vector2(Width - 65, (Height - 24) / 2);
-
-        exampleTextNode.Position = new Vector2(Width - 195, 4);
-        exampleTextNode.Size = new Vector2(120, 18);
-
-        tagTextNode.Position = new Vector2(4, 4);
-        tagTextNode.Size = new Vector2(Width - 205, 18);
-
-        descTextNode.Position = new Vector2(4, 24);
-        descTextNode.Size = new Vector2(Width - 75, 18);
+        row.Size = Size;
     }
 
     protected override void SetNodeData(TagInfo info)

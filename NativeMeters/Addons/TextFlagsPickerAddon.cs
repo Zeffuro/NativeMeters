@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.BaseTypes;
-using KamiToolKit.Enums;
-using KamiToolKit.Nodes;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Nodes.Layout;
+using KamiToolKit.UI.Nodes.Components;
+using KamiToolKit.Controls.Builders;
 using NativeMeters.Nodes.Input;
 using NativeMeters.Localization;
 
@@ -17,7 +17,6 @@ public sealed class TextFlagsPickerAddon : NativeAddon
     private const float ButtonWidth = 92.0f;
     private const float RowSpacing = 2.0f;
     private const float ButtonSpacing = 8.0f;
-    private const float HelpButtonSize = 22.0f;
     private readonly List<TextFlagCheckboxEntry> flagEntries = [];
 
     private TextFlags value;
@@ -43,45 +42,26 @@ public sealed class TextFlagsPickerAddon : NativeAddon
         base.OnSetup(addon, atkValueSpan);
         this.SetLocalizedTitle("WindowTextFlags");
 
-        AddNode(new CircleButtonNode
-        {
-            Icon = CircleButtonIcon.QuestionMark,
-            Size = new Vector2(HelpButtonSize),
-            X = (int)Math.Round(Size.X - HelpButtonSize * 2.5),
-            Y = HelpButtonSize / 2,
-            TextTooltip = Loc.Get("PickerTextFlagsHelp"),
-        });
-
         flagEntries.Clear();
 
-        var layoutNode = new VerticalListNode
-        {
-            Position = ContentStartPosition,
-            Size = ContentSize,
-            FitContents = true,
-            FitWidth = true,
-            ItemSpacing = RowSpacing,
-        };
+        var listHeight = Math.Min(13, TextFlagOptions.SelectableFlags.Count) * (RowHeight + RowSpacing) - RowSpacing;
+        SetWindowSize(Size.X, Size.Y - ContentSize.Y + listHeight + ButtonSpacing + ButtonHeight);
 
-        foreach (var flag in TextFlagOptions.SelectableFlags)
+        if (WindowNode is WindowNode window)
         {
-            var checkbox = new CheckboxRowNode
-            {
-                Height = RowHeight,
-                String = TextFlagOptions.GetLabel(flag),
-                OnClick = isChecked => SetFlag(flag, isChecked),
-            };
-
-            layoutNode.AddNode(checkbox);
-            flagEntries.Add(new TextFlagCheckboxEntry(flag, checkbox));
+            window.InformationButtonNode.TextTooltip = Loc.Get("PickerTextFlagsHelp");
+            window.ShowHelpButton = true;
         }
 
-        layoutNode.AddNode(new ResNode { Height = ButtonSpacing });
-        layoutNode.AddNode(CreateButtonRow());
+        ScrollingNode<VerticalListNode> scroll = null!;
+        var layout = NativeUiBuilder.Create(ContentSize, ContentStartPosition, builder => builder
+            .Scrolling(BuildFlags, out scroll)
+            .Spacer(ButtonSpacing)
+            .HorizontalList(BuildFooter, footer => footer.Height = ButtonHeight));
 
-        var windowPadding = Size.Y - ContentSize.Y;
-        SetWindowSize(Size.X, windowPadding + layoutNode.Height);
-        layoutNode.AttachNode(this);
+        scroll.ContentNode.UpdateLayout();
+        scroll.ScrollBarNode.UpdateScrollParams();
+        layout.AttachNode(this);
 
         RefreshCheckboxes();
         addon->UldManager.SetupTextRecursive();
@@ -95,32 +75,26 @@ public sealed class TextFlagsPickerAddon : NativeAddon
         base.OnFinalize(addon);
     }
 
-    private HorizontalListNode CreateButtonRow()
-        => new()
+    private void BuildFlags(NodeBuilder builder)
+    {
+        builder.Build().ItemSpacing = RowSpacing;
+        foreach (var flag in TextFlagOptions.SelectableFlags)
         {
-            Height = ButtonHeight,
-            FitHeight = true,
-            ItemSpacing = ButtonSpacing,
-            InitialNodes =
-            [
-                new TextButtonNode
-                {
-                    Size = new Vector2(ButtonWidth, ButtonHeight),
-                    String = Loc.Get("PickerClear"),
-                    OnClick = Clear,
-                    NavIndex = 20,
-                    NavRight = 21,
-                },
-                new TextButtonNode
-                {
-                    Size = new Vector2(ButtonWidth, ButtonHeight),
-                    String = Loc.Get("CommonClose"),
-                    OnClick = Close,
-                    NavIndex = 21,
-                    NavLeft = 20,
-                },
-            ],
-        };
+            builder.Checkbox(TextFlagOptions.GetLabel(flag), value.HasFlag(flag),
+                isChecked => SetFlag(flag, isChecked), out var checkbox);
+            checkbox.Height = RowHeight;
+            flagEntries.Add(new TextFlagCheckboxEntry(flag, checkbox));
+        }
+    }
+
+    private void BuildFooter(NodeBuilder row)
+    {
+        row.AddNode(new HorizontalListNode())
+            .TextButton(Loc.Get("PickerClear"), Clear, button => button.Width = ButtonWidth)
+            .Spacer(ButtonSpacing)
+            .TextButton(Loc.Get("CommonClose"), Close, button => button.Width = ButtonWidth)
+            .AddNode(new HorizontalListNode());
+    }
 
     private void SetFlag(TextFlags flag, bool isChecked)
     {
@@ -159,5 +133,5 @@ public sealed class TextFlagsPickerAddon : NativeAddon
         }
     }
 
-    private sealed record TextFlagCheckboxEntry(TextFlags Flag, CheckboxRowNode Checkbox);
+    private sealed record TextFlagCheckboxEntry(TextFlags Flag, CheckboxNode Checkbox);
 }

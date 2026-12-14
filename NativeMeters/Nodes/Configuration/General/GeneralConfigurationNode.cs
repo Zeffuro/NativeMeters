@@ -1,211 +1,111 @@
 using System;
-using System.Numerics;
-using KamiToolKit.Nodes;
-using NativeMeters.Localization;
-using NativeMeters.Configuration;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Components;
 using NativeMeters.Configuration.Persistence;
+using NativeMeters.Localization;
 using NativeMeters.Models;
-using NativeMeters.Nodes.Input;
 
 namespace NativeMeters.Nodes.Configuration.General;
 
-internal sealed class GeneralConfigurationNode : TabbedVerticalListNode
+internal sealed class GeneralConfigurationNode : IndentedListNode
 {
-    private const float CheckboxHeight = 20.0f;
+    private NodeBase[] externalControls = [];
 
-    public GeneralConfigurationNode(Action<string?> changeLanguage)
+    public static GeneralConfigurationNode Build(Action<string?> changeLanguage)
     {
-        GeneralSettings config = System.Config.General;
+        var config = System.Config.General;
+        var builder = new NodeBuilder<GeneralConfigurationNode>();
+        var list = builder.Build();
+        list.ItemSpacing = 2;
+        list.AddTab(1);
 
-        ItemSpacing = 2;
-
-        AddNode(1, [
-            new CheckboxRowNode
+        builder.Checkbox(Loc.Get("GeneralEnabled"), config.IsEnabled, enabled =>
             {
-                Height = CheckboxHeight,
-                IsVisible = true,
-                String = Loc.Get("GeneralEnabled"),
-                IsChecked = config.IsEnabled,
-                OnClick = isChecked =>
-                {
-                    config.IsEnabled = isChecked;
-                    ConfigRepository.Save(System.Config);
-                    System.OverlayManager.Setup();
-                    System.PartyListMeterManager?.UpdateSettings();
-                },
-            },
-            new CheckboxRowNode
-            {
-                Height = CheckboxHeight,
-                String = Loc.Get("GeneralPreview"),
-                IsChecked = config.PreviewEnabled,
-                OnClick = isChecked =>
-                {
-                    config.PreviewEnabled = isChecked;
-                    System.OverlayManager.UpdateActiveService();
-                    System.PartyListMeterManager?.UpdateSettings();
-                }
-            },
-            LanguageDropdown.Create(changeLanguage),
-        ]);
+                config.IsEnabled = enabled;
+                ConfigRepository.Save(System.Config);
+                System.OverlayManager.Setup();
+                System.PartyListMeterManager?.UpdateSettings();
+            })
+            .AddNode(LanguageDropdown.Create(changeLanguage))
+            .Spacer(10);
 
-        AddNode(new ResNode { Height = 10 });
+        Toggle("GeneralReplaceYou", config.ReplaceYou, value => config.ReplaceYou = value);
+        var privacy = Toggle("GeneralPrivacy", config.PrivacyMode, value => config.PrivacyMode = value);
+        privacy.TextTooltip = Loc.Get("GeneralPrivacyHelp");
 
-        AddNode(1, [
-            new CheckboxRowNode
-            {
-                Height = CheckboxHeight,
-                IsVisible = true,
-                String = Loc.Get("GeneralReplaceYou"),
-                IsChecked = config.ReplaceYou,
-                OnClick = isChecked =>
-                {
-                    config.ReplaceYou = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-            new CheckboxRowNode
-            {
-                Height = CheckboxHeight,
-                IsVisible = true,
-                String = Loc.Get("GeneralPrivacy"),
-                IsChecked = config.PrivacyMode,
-                TextTooltip = Loc.Get("GeneralPrivacyHelp"),
-                OnClick = isChecked =>
-                {
-                    config.PrivacyMode = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-        ]);
+        builder.Spacer(10)
+            .Checkbox(Loc.Get("GeneralBreakdownParser"), config.EnableInternalParserForBreakdown,
+                SetBreakdownParser, out var breakdownParser);
+        Toggle("GeneralHistoryEnabled", config.EnableEncounterHistory, value => config.EnableEncounterHistory = value);
 
-        AddNode(new ResNode { Height = 10 });
-
-        AddNode(1, [
-            new CheckboxRowNode
-            {
-                Height = CheckboxHeight,
-                String = Loc.Get("GeneralBreakdownParser"),
-                IsChecked = config.EnableInternalParserForBreakdown,
-                OnClick = isChecked =>
-                {
-                    config.EnableInternalParserForBreakdown = isChecked;
-                    ConfigRepository.Save(System.Config);
-
-                    if (isChecked)
-                    {
-                        if (System.InternalMeterService.IsDisposed)
-                        {
-                            System.InternalMeterService = new Services.Internal.InternalMeterService();
-                            System.AddonDetailedBreakdownWindow.ReSubscribeToEvents();
-                        }
-
-                        System.InternalMeterService.Enable();
-                    }
-                    else if (!System.Config.ConnectionSettings.SelectedConnectionType.Equals(ConnectionType.Internal))
-                    {
-                        System.InternalMeterService.Dispose();
-                    }
-                }
-            },
-            new CheckboxRowNode
-            {
-                Height = CheckboxHeight,
-                IsVisible = true,
-                String = Loc.Get("GeneralHistoryEnabled"),
-                IsChecked = config.EnableEncounterHistory,
-                OnClick = isChecked =>
-                {
-                    config.EnableEncounterHistory = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-        ]);
-
-        AddNode(2, [
-            new CheckboxRowNode
-            {
-                Height = CheckboxHeight,
-                IsVisible = true,
-                String = Loc.Get("GeneralSwitchLive"),
-                IsChecked = config.AutoSwitchToLiveEncounter,
-                OnClick = isChecked =>
-                {
-                    config.AutoSwitchToLiveEncounter = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-            new LabeledNumericInputNode()
-            {
-                Size = new Vector2(300, 28),
-                IsVisible = true,
-                LabelText = Loc.Get("GeneralHistorySize"),
-                Min = 1,
-                Max = 50,
-                Value = config.MaxEncounterHistory,
-                OnValueUpdate = val =>
-                {
-                    System.Config.General.MaxEncounterHistory = val;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-        ]);
-
-        AddNode(new ResNode { Height = 10 });
-
-        AddNode(1, [
-            new CheckboxRowNode
-            {
-                Height = CheckboxHeight,
-                String = Loc.Get("GeneralClearAct"),
-                IsChecked = config.ClearActWithMeter,
-                OnClick = val =>
-                {
-                    config.ClearActWithMeter = val;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-            new CheckboxRowNode
-            {
-                Height = CheckboxHeight,
-                String = Loc.Get("GeneralEndAct"),
-                IsChecked = config.ForceEndEncounter,
-                OnClick = val =>
-                {
-                    config.ForceEndEncounter = val;
-                    ConfigRepository.Save(System.Config);
-                },
-                TextTooltip = Loc.Get("GeneralEndActHelp")
-            },
-        ]);
-
-        AddNode(new ResNode { Height = 10 });
-
-        var encounterButtonRow = new HorizontalListNode
+        list.AddTab(1);
+        Toggle("GeneralSwitchLive", config.AutoSwitchToLiveEncounter, value => config.AutoSwitchToLiveEncounter = value);
+        var historySize = ConfigurationRowNode.Create(Loc.Get("GeneralHistorySize"), 180);
+        historySize.InputInt(config.MaxEncounterHistory, 1, 50, value =>
         {
-            Height = 28,
-            ItemSpacing = 8,
-        };
-        encounterButtonRow.AddNode([
-            new TextButtonNode {
-                String = Loc.Get("GeneralEndEncounter"),
-                Size = new Vector2(120, 28),
-                OnClick = () => System.ActiveMeterService.EndEncounter()
-            },
-            new TextButtonNode {
-                String = Loc.Get("GeneralClearMeter"),
-                Size = new Vector2(120, 28),
-                OnClick = () => System.ActiveMeterService.ClearMeter()
-            },
-        ]);
-        AddNode(1, encounterButtonRow);
+            config.MaxEncounterHistory = value;
+            ConfigRepository.Save(System.Config);
+        });
+        builder.AddNode(historySize.Build());
+        list.SubtractTab(1);
 
-        RecalculateLayout();
+        var actSpacing = new ResNode { Height = 10 };
+        builder.AddNode(actSpacing);
+        var clearAct = Toggle("GeneralClearAct", config.ClearActWithMeter, value => config.ClearActWithMeter = value);
+        var endAct = Toggle("GeneralEndAct", config.ForceEndEncounter, value => config.ForceEndEncounter = value);
+        endAct.TextTooltip = Loc.Get("GeneralEndActHelp");
+
+        builder.Spacer(10).HorizontalList(row =>
+        {
+            row.Build().ItemSpacing = 8;
+            row.TextButton(Loc.Get("GeneralEndEncounter"), () => System.ActiveMeterService.EndEncounter(), out var end)
+                .TextButton(Loc.Get("GeneralClearMeter"), () => System.ActiveMeterService.ClearMeter(), out var clear);
+            end.Width = clear.Width = 120;
+        }, layout => layout.Height = ConfigurationLayout.ControlHeight);
+
+        list.externalControls = [breakdownParser, actSpacing, clearAct, endAct];
+        list.UpdateParserVisibility();
+        return list;
+
+        CheckboxNode Toggle(string key, bool current, Action<bool> set)
+        {
+            builder.Checkbox(Loc.Get(key), current, value =>
+            {
+                set(value);
+                ConfigRepository.Save(System.Config);
+            }, out var checkbox);
+            return checkbox;
+        }
+
+        void SetBreakdownParser(bool enabled)
+        {
+            config.EnableInternalParserForBreakdown = enabled;
+            ConfigRepository.Save(System.Config);
+
+            if (enabled)
+            {
+                if (System.InternalMeterService.IsDisposed)
+                {
+                    System.InternalMeterService = new Services.Internal.InternalMeterService();
+                    System.AddonDetailedBreakdownWindow.ReSubscribeToEvents();
+                }
+
+                System.InternalMeterService.Enable();
+            }
+            else if (System.Config.ConnectionSettings.SelectedConnectionType != ConnectionType.Internal)
+            {
+                System.InternalMeterService.Dispose();
+            }
+        }
     }
 
-    protected override void OnSizeChanged()
+    public void UpdateParserVisibility()
     {
-        base.OnSizeChanged();
-        FitWidth = Width >= 2 * TabSize + ItemSpacing;
+        var external = System.Config.ConnectionSettings.SelectedConnectionType != ConnectionType.Internal;
+        foreach (var control in externalControls)
+            control.IsVisible = external;
+        UpdateLayout();
     }
 }

@@ -2,9 +2,9 @@ using System;
 using System.Linq;
 using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Nodes;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Components;
 using NativeMeters.Configuration;
-using NativeMeters.Data.Stats;
 using NativeMeters.Nodes.Color;
 using NativeMeters.Nodes.Input;
 using NativeMeters.Localization;
@@ -13,607 +13,283 @@ namespace NativeMeters.Nodes.Configuration.Meter.Sections;
 
 public sealed class MeterDisplaySection : MeterConfigSection
 {
-    private LabeledEnumDropdownNode<MeterLayout>? layoutDropdown;
-    private LabeledDropdownNode? statDropdown;
-    private LabeledNumericInputNode? maxRowsInput;
-    private LabeledNumericInputNode? scaleInput;
-    private CheckboxRowNode? backgroundCheckbox;
-    private LabeledEnumDropdownNode<MeterBackgroundStyle>? backgroundStyleDropdown;
-    private ColorInputRow? backgroundColorInput;
-    private CheckboxRowNode? headerToggle;
-    private LabeledNumericInputNode? headerHeightInput;
-    private CheckboxRowNode? footerToggle;
-    private LabeledNumericInputNode? footerHeightInput;
-    private LabeledNumericInputNode? rowHeightInput;
-    private LabeledNumericInputNode? rowSpacingInput;
-    private CheckboxRowNode? scrollbarToggle;
-    private CheckboxRowNode? showLimitBreakToggle;
-    private CheckboxRowNode? showNonPlayerToggle;
-    private CheckboxRowNode? showPinSelfToggle;
-    private CheckboxRowNode? keepSelfVisibleToggle;
-    private CheckboxRowNode? selfHighlightToggle;
-    private LabeledEnumDropdownNode<SelfTextOverrideMode>? selfTextTargetDropdown;
-    private CheckboxRowNode? selfTextColorToggle;
-    private ColorInputRow? selfTextColorInput;
-    private CheckboxRowNode? selfTextOutlineColorToggle;
-    private ColorInputRow? selfTextOutlineColorInput;
-    private CheckboxRowNode? selfBarColorToggle;
-    private ColorInputRow? selfBarColorInput;
-    private CheckboxRowNode? selfTextStyleToggle;
-    private LabeledNumericInputNode? selfTextFontSizeInput;
-    private LabeledEnumDropdownNode<FontType>? selfTextFontTypeDropdown;
-    private LabeledTextFlagsInputNode? selfTextFlagsInput;
-    private bool isLoading;
+    private readonly DropdownRow<MeterLayout> layoutDropdown;
+    private readonly DropdownRow<string> statDropdown;
+    private readonly NumericInputNode maxRowsInput;
+    private readonly NumericInputNode scaleInput;
+    private readonly CheckboxNode backgroundCheckbox;
+    private readonly DropdownRow<MeterBackgroundStyle> backgroundStyleDropdown;
+    private readonly ColorInputRow backgroundColorInput;
+    private readonly CheckboxNode headerToggle;
+    private readonly NumericInputNode headerHeightInput;
+    private readonly CheckboxNode footerToggle;
+    private readonly NumericInputNode footerHeightInput;
+    private readonly NumericInputNode rowHeightInput;
+    private readonly NumericInputNode rowSpacingInput;
+    private readonly CheckboxNode scrollbarToggle;
+    private readonly CheckboxNode showLimitBreakToggle;
+    private readonly CheckboxNode showNonPlayerToggle;
+    private readonly CheckboxNode showPinSelfToggle;
+    private readonly CheckboxNode keepSelfVisibleToggle;
+    private readonly CheckboxNode selfHighlightToggle;
+    private readonly DropdownRow<SelfTextOverrideMode> selfTextTargetDropdown;
+    private readonly CheckboxNode selfTextColorToggle;
+    private readonly ColorInputRow selfTextColorInput;
+    private readonly CheckboxNode selfTextOutlineColorToggle;
+    private readonly ColorInputRow selfTextOutlineColorInput;
+    private readonly CheckboxNode selfBarColorToggle;
+    private readonly ColorInputRow selfBarColorInput;
+    private readonly CheckboxNode selfTextStyleToggle;
+    private readonly NumericInputNode selfTextFontSizeInput;
+    private readonly DropdownRow<FontType> selfTextFontTypeDropdown;
+    private readonly LabeledTextFlagsInputNode selfTextFlagsInput;
+    private readonly LabelTextNode rowHeightLabel = new();
+    private readonly LabelTextNode rowSpacingLabel = new();
 
-    public MeterDisplaySection(Func<MeterSettings> getSettings) : base(getSettings) { }
+    private SelfRowOverrideSettings SelfRowOverride => Settings.SelfRowOverride;
 
-    private SelfRowOverrideSettings SelfRowOverride
+    public MeterDisplaySection(
+        Func<MeterSettings> getSettings,
+        Action onLayoutChanged,
+        Action<MeterSettings>? onLabelChanged)
+        : base(getSettings)
     {
-        get
+        Settings.EnsureInitialized();
+        var list = Content.Build();
+        layoutDropdown = DropdownRow.ForEnum<MeterLayout>("MeterLayout", value =>
         {
-            Settings.EnsureInitialized();
-            return Settings.SelfRowOverride;
+            if (Settings.Layout == value) return;
+            Settings.Layout = value;
+            ApplyDisplayDependencyState();
+            onLayoutChanged();
+            System.OverlayManager.Setup();
+        });
+        statDropdown = DropdownRow.Stat("MeterSortBy", value =>
+        {
+            Settings.StatToTrack = value;
+            onLabelChanged?.Invoke(Settings);
+        });
+
+        Content.AddNode(layoutDropdown).AddNode(statDropdown);
+        maxRowsInput = Number("MeterMaxCombatants", Settings.MaxCombatants, 1, 40,
+            value => Settings.MaxCombatants = value);
+        scaleInput = Number("MeterScale", Settings.Scale, 10, 400, value => Settings.Scale = value);
+        scaleInput.Step = 10;
+        rowHeightInput = Number("MeterRowHeight", (int)Settings.RowHeight, 10, 100, value =>
+        {
+            Settings.RowHeight = value;
+            System.OverlayManager.Setup();
+        }, rowHeightLabel);
+        rowSpacingInput = Number("MeterRowSpacing", (int)Settings.RowSpacing, 0, 100,
+            value => Settings.RowSpacing = value, rowSpacingLabel);
+
+        Content.Checkbox(Loc.Get("MeterScrollbar"), Settings.ShowScrollbar,
+            value => Settings.ShowScrollbar = value, out scrollbarToggle)
+            .Checkbox(Loc.Get("MeterBackground"), Settings.ShowWindowBackground, value =>
+            {
+                Settings.ShowWindowBackground = value;
+                ApplyDisplayDependencyState();
+            }, out backgroundCheckbox);
+        list.AddTab(1);
+        backgroundColorInput = ColorRow("MeterBackgroundColor", Settings.WindowColor, new MeterSettings().WindowColor,
+            value => Settings.WindowColor = value);
+        backgroundStyleDropdown = DropdownRow.ForEnum<MeterBackgroundStyle>("MeterBackgroundStyle", value =>
+        {
+            Settings.BackgroundStyle = value;
+            if (value == MeterBackgroundStyle.Tooltip) return;
+            Settings.WindowColor = Settings.WindowColor with { W = 1.0f };
+            backgroundColorInput.CurrentColor = Settings.WindowColor;
+        }, labelWidth: ConfigurationLayout.StandardLabelWidth - TabSize);
+        Content.AddNode(backgroundStyleDropdown).AddNode(backgroundColorInput);
+        list.SubtractTab(1);
+
+        Content.Checkbox(Loc.Get("MeterEnableHeader"), Settings.HeaderEnabled, value =>
+        {
+            Settings.HeaderEnabled = value;
+            ApplyDisplayDependencyState();
+        }, out headerToggle);
+        list.AddTab(1);
+        headerHeightInput = Number("MeterHeaderSpace", (int)Settings.HeaderHeight, 0, int.MaxValue,
+            value => Settings.HeaderHeight = value);
+        list.SubtractTab(1);
+
+        Content.Checkbox(Loc.Get("MeterEnableFooter"), Settings.FooterEnabled, value =>
+        {
+            Settings.FooterEnabled = value;
+            ApplyDisplayDependencyState();
+        }, out footerToggle);
+        list.AddTab(1);
+        footerHeightInput = Number("MeterFooterSpace", (int)Settings.FooterHeight, 0, int.MaxValue,
+            value => Settings.FooterHeight = value);
+        list.SubtractTab(1);
+
+        Content.Checkbox(Loc.Get("MeterShowLimitBreak"), Settings.ShowLimitBreak,
+            value => Settings.ShowLimitBreak = value, out showLimitBreakToggle)
+            .Checkbox(Loc.Get("MeterShowNonPlayers"), Settings.ShowNonPlayerCombatants,
+                value => Settings.ShowNonPlayerCombatants = value, out showNonPlayerToggle)
+            .Checkbox(Loc.Get("MeterPinSelf"), Settings.PinSelfToTop, value =>
+            {
+                Settings.PinSelfToTop = value;
+                System.OverlayManager.Setup();
+            }, out showPinSelfToggle)
+            .Checkbox(Loc.Get("MeterKeepSelfVisible"), Settings.KeepSelfVisibleWhenCollapsed,
+                value => Settings.KeepSelfVisibleWhenCollapsed = value, out keepSelfVisibleToggle,
+                node => node.TextTooltip = Loc.Get("MeterKeepSelfTooltip"))
+            .Checkbox(Loc.Get("MeterHighlightSelf"), SelfRowOverride.Enabled, value =>
+            {
+                SelfRowOverride.Enabled = value;
+                ApplySelfOverrideState();
+            }, out selfHighlightToggle, node => node.TextTooltip = Loc.Get("MeterHighlightSelfTooltip"));
+
+        list.AddTab(1);
+        selfTextTargetDropdown = DropdownRow.ForEnum<SelfTextOverrideMode>("MeterSelfTextTarget",
+            value => SelfRowOverride.TextColorMode = value,
+            labelWidth: ConfigurationLayout.StandardLabelWidth - TabSize, arrows: false);
+        Content.AddNode(selfTextTargetDropdown);
+
+        var defaults = new SelfRowOverrideSettings();
+        selfTextColorToggle = OverrideToggle("MeterOverrideSelfTextColor", SelfRowOverride.OverrideTextColor,
+            value => SelfRowOverride.OverrideTextColor = value);
+        selfTextColorInput = ColorRow("MeterSelfTextColor", SelfRowOverride.TextColor, defaults.TextColor,
+            value => SelfRowOverride.TextColor = value);
+        list.AddNode(1, selfTextColorInput);
+
+        selfTextOutlineColorToggle = OverrideToggle("MeterOverrideSelfOutline", SelfRowOverride.OverrideTextOutlineColor,
+            value => SelfRowOverride.OverrideTextOutlineColor = value);
+        selfTextOutlineColorInput = ColorRow("MeterSelfOutlineColor", SelfRowOverride.TextOutlineColor,
+            defaults.TextOutlineColor, value => SelfRowOverride.TextOutlineColor = value);
+        list.AddNode(1, selfTextOutlineColorInput);
+
+        selfBarColorToggle = OverrideToggle("MeterOverrideSelfBarColor", SelfRowOverride.OverrideBarColor,
+            value => SelfRowOverride.OverrideBarColor = value);
+        selfBarColorInput = ColorRow("MeterSelfBarColor", SelfRowOverride.BarColor, defaults.BarColor,
+            value => SelfRowOverride.BarColor = value);
+        list.AddNode(1, selfBarColorInput);
+
+        selfTextStyleToggle = OverrideToggle("MeterOverrideSelfTextStyle", SelfRowOverride.OverrideTextStyle,
+            value => SelfRowOverride.OverrideTextStyle = value);
+        list.AddTab(1);
+        selfTextFontSizeInput = Number("MeterSelfTextSize", (int)SelfRowOverride.TextFontSize, 6, 72,
+            value => SelfRowOverride.TextFontSize = (uint)value);
+        selfTextFontTypeDropdown = DropdownRow.ForEnum<FontType>("MeterSelfTextFont",
+            value => SelfRowOverride.TextFontType = value,
+            labelWidth: ConfigurationLayout.StandardLabelWidth - 2 * TabSize);
+        selfTextFlagsInput = LabeledTextFlagsInputNode.Build("MeterSelfTextStyle",
+            value => SelfRowOverride.TextFlags = value, ConfigurationLayout.StandardLabelWidth - 2 * TabSize);
+        Content.AddNode(selfTextFontTypeDropdown).AddNode(selfTextFlagsInput);
+        list.SubtractTab(2);
+
+        NumericInputNode Number(string key, int initial, int min, int max, Action<int> changed, LabelTextNode? label = null)
+        {
+            label ??= new LabelTextNode();
+            label.Size = new Vector2(ConfigurationLayout.StandardLabelWidth - list.TabStep * TabSize,
+                ConfigurationLayout.ControlHeight);
+            label.TextFlags = TextFlags.Ellipsis;
+            label.String = Loc.Get(key);
+            var row = ConfigurationRowNode.Create(label, 180);
+            row.InputInt(initial, min, max, changed, out var input);
+            Content.AddNode(row.Build());
+            return input;
+        }
+
+        CheckboxNode OverrideToggle(string key, bool initial, Action<bool> changed)
+        {
+            Content.Checkbox(Loc.Get(key), initial, value =>
+            {
+                changed(value);
+                ApplySelfOverrideState();
+            }, out var toggle, node => node.TextTooltip = Loc.Get("MeterSelfTextTargetTooltip"));
+            return toggle;
         }
     }
 
+    private static ColorInputRow ColorRow(string key, Vector4 current, Vector4 fallback,
+        Action<Vector4> changed) => new(previewPadding: 4)
+    {
+        Label = Loc.Get(key),
+        Height = ConfigurationLayout.ControlHeight,
+        CurrentColor = current,
+        DefaultColor = fallback,
+        OnColorConfirmed = changed,
+        OnColorCanceled = changed,
+        OnColorPreviewed = changed,
+    };
+
     public override void Refresh()
     {
-        if (statDropdown == null) Initialize();
-
         Settings.EnsureInitialized();
         IsInitialized = true;
-
-        isLoading = true;
-        try
-        {
-            layoutDropdown!.SelectedOption = Settings.Layout == MeterLayout.Horizontal
-                ? MeterLayout.Horizontal : MeterLayout.Vertical;
-            statDropdown!.SelectedOption = Settings.StatToTrack;
-            maxRowsInput!.Value = Settings.MaxCombatants;
-            scaleInput!.Value = Settings.Scale;
-            rowHeightInput!.Value = (int)Settings.RowHeight;
-            rowSpacingInput!.Value = (int)Settings.RowSpacing;
-            scrollbarToggle!.IsChecked = Settings.ShowScrollbar;
-            backgroundCheckbox!.IsChecked = Settings.ShowWindowBackground;
-            backgroundStyleDropdown!.SelectedOption = Settings.BackgroundStyle;
-            backgroundColorInput!.CurrentColor = Settings.WindowColor;
-            backgroundColorInput!.DefaultColor = new MeterSettings().WindowColor;
-            headerHeightInput!.Value = (int)Settings.HeaderHeight;
-            footerHeightInput!.Value = (int)Settings.FooterHeight;
-            headerToggle!.IsChecked = Settings.HeaderEnabled;
-            footerToggle!.IsChecked = Settings.FooterEnabled;
-            showLimitBreakToggle!.IsChecked = Settings.ShowLimitBreak;
-            showNonPlayerToggle!.IsChecked = Settings.ShowNonPlayerCombatants;
-            showPinSelfToggle!.IsChecked = Settings.PinSelfToTop;
-            keepSelfVisibleToggle!.IsChecked = Settings.KeepSelfVisibleWhenCollapsed;
-            selfHighlightToggle!.IsChecked = SelfRowOverride.Enabled;
-            selfTextTargetDropdown!.SelectedOption = SelfRowOverride.TextColorMode;
-            selfTextColorToggle!.IsChecked = SelfRowOverride.OverrideTextColor;
-            selfTextColorInput!.CurrentColor = SelfRowOverride.TextColor;
-            selfTextColorInput!.DefaultColor = new SelfRowOverrideSettings().TextColor;
-            selfTextOutlineColorToggle!.IsChecked = SelfRowOverride.OverrideTextOutlineColor;
-            selfTextOutlineColorInput!.CurrentColor = SelfRowOverride.TextOutlineColor;
-            selfTextOutlineColorInput!.DefaultColor = new SelfRowOverrideSettings().TextOutlineColor;
-            selfBarColorToggle!.IsChecked = SelfRowOverride.OverrideBarColor;
-            selfBarColorInput!.CurrentColor = SelfRowOverride.BarColor;
-            selfBarColorInput!.DefaultColor = new SelfRowOverrideSettings().BarColor;
-            selfTextStyleToggle!.IsChecked = SelfRowOverride.OverrideTextStyle;
-            selfTextFontSizeInput!.Value = (int)SelfRowOverride.TextFontSize;
-            selfTextFontTypeDropdown!.SelectedOption = SelfRowOverride.TextFontType;
-            selfTextFlagsInput!.Value = SelfRowOverride.TextFlags;
-        }
-        finally
-        {
-            isLoading = false;
-        }
+        layoutDropdown.SelectedOption = Settings.Layout == MeterLayout.Horizontal
+            ? MeterLayout.Horizontal : MeterLayout.Vertical;
+        statDropdown.SelectedOption = Settings.StatToTrack;
+        maxRowsInput.SetValueSilent(Settings.MaxCombatants);
+        scaleInput.SetValueSilent(Settings.Scale);
+        rowHeightInput.SetValueSilent((int)Settings.RowHeight);
+        rowSpacingInput.SetValueSilent((int)Settings.RowSpacing);
+        scrollbarToggle.SetValueSilent(Settings.ShowScrollbar);
+        backgroundCheckbox.SetValueSilent(Settings.ShowWindowBackground);
+        backgroundStyleDropdown.SelectedOption = Settings.BackgroundStyle;
+        backgroundColorInput.CurrentColor = Settings.WindowColor;
+        headerHeightInput.SetValueSilent((int)Settings.HeaderHeight);
+        footerHeightInput.SetValueSilent((int)Settings.FooterHeight);
+        headerToggle.SetValueSilent(Settings.HeaderEnabled);
+        footerToggle.SetValueSilent(Settings.FooterEnabled);
+        showLimitBreakToggle.SetValueSilent(Settings.ShowLimitBreak);
+        showNonPlayerToggle.SetValueSilent(Settings.ShowNonPlayerCombatants);
+        showPinSelfToggle.SetValueSilent(Settings.PinSelfToTop);
+        keepSelfVisibleToggle.SetValueSilent(Settings.KeepSelfVisibleWhenCollapsed);
+        selfHighlightToggle.SetValueSilent(SelfRowOverride.Enabled);
+        selfTextTargetDropdown.SelectedOption = SelfRowOverride.TextColorMode;
+        selfTextColorToggle.SetValueSilent(SelfRowOverride.OverrideTextColor);
+        selfTextColorInput.CurrentColor = SelfRowOverride.TextColor;
+        selfTextOutlineColorToggle.SetValueSilent(SelfRowOverride.OverrideTextOutlineColor);
+        selfTextOutlineColorInput.CurrentColor = SelfRowOverride.TextOutlineColor;
+        selfBarColorToggle.SetValueSilent(SelfRowOverride.OverrideBarColor);
+        selfBarColorInput.CurrentColor = SelfRowOverride.BarColor;
+        selfTextStyleToggle.SetValueSilent(SelfRowOverride.OverrideTextStyle);
+        selfTextFontSizeInput.SetValueSilent((int)SelfRowOverride.TextFontSize);
+        selfTextFontTypeDropdown.SelectedOption = SelfRowOverride.TextFontType;
+        selfTextFlagsInput.Value = SelfRowOverride.TextFlags;
 
         ApplyDisplayDependencyState();
         ApplySelfOverrideState();
         RecalculateSectionLayout();
     }
 
-    private void Initialize()
-    {
-        layoutDropdown = new LabeledEnumDropdownNode<MeterLayout>
-        {
-            ShowStepButtons = true,
-            Size = new Vector2(Width, 28),
-            LabelText = Loc.Get("MeterLayout"),
-            Options = Enum.GetValues<MeterLayout>().ToList(),
-            OnOptionSelected = value =>
-            {
-                if (isLoading || Settings.Layout == value) return;
-                Settings.Layout = value;
-                ApplyDisplayDependencyState();
-                System.OverlayManager.Setup();
-            },
-        };
-
-        statDropdown = new LabeledDropdownNode
-        {
-            ShowStepButtons = true,
-            Size = new Vector2(Width, 28),
-            LabelText = Loc.Get("MeterSortBy"),
-            GetOptionLabel = Loc.StatLabel,
-            Options = StatSelector.GetAvailableStatSelectors(),
-            OnOptionSelected = val =>
-            {
-                if (isLoading) return;
-                Settings.StatToTrack = val;
-            },
-        };
-
-        maxRowsInput = new LabeledNumericInputNode
-        {
-            Size = new Vector2(Width, 28),
-            LabelText = Loc.Get("MeterMaxCombatants"),
-            Min = 1, Max = 40,
-            OnValueUpdate = val =>
-            {
-                if (isLoading) return;
-                Settings.MaxCombatants = val;
-            },
-        };
-
-        scaleInput = new LabeledNumericInputNode
-        {
-            Size = new Vector2(Width, 28),
-            LabelText = Loc.Get("MeterScale"),
-            Min = 10, Max = 400,
-            Step = 10,
-            OnValueUpdate = val =>
-            {
-                if (isLoading) return;
-                Settings.Scale = val;
-            },
-        };
-
-        rowHeightInput = new LabeledNumericInputNode
-        {
-            Size = new Vector2(Width, 28),
-            LabelText = Loc.Get("MeterRowHeight"),
-            Min = 10, Max = 100,
-            OnValueUpdate = val =>
-            {
-                if (isLoading) return;
-                Settings.RowHeight = val;
-                System.OverlayManager.Setup();
-            },
-        };
-
-        rowSpacingInput = new LabeledNumericInputNode
-        {
-            Size = new Vector2(Width, 28),
-            LabelText = Loc.Get("MeterRowSpacing"),
-            Min = 0, Max = 100,
-            OnValueUpdate = val =>
-            {
-                if (isLoading) return;
-                Settings.RowSpacing = val;
-            },
-        };
-
-        backgroundCheckbox = new CheckboxRowNode
-        {
-            Size = new Vector2(Width, 20),
-            String = Loc.Get("MeterBackground"),
-            OnClick = val =>
-            {
-                if (isLoading) return;
-                Settings.ShowWindowBackground = val;
-                ApplyDisplayDependencyState();
-            },
-        };
-
-        scrollbarToggle = new CheckboxRowNode
-        {
-            Size = new Vector2(Width, 20),
-            String = Loc.Get("MeterScrollbar"),
-            OnClick = value =>
-            {
-                if (isLoading) return;
-                Settings.ShowScrollbar = value;
-            },
-        };
-
-        backgroundColorInput = new ColorInputRow
-        {
-            Label = Loc.Get("MeterBackgroundColor"),
-            Size = new Vector2(Width, 28),
-            DefaultColor = new MeterSettings().WindowColor,
-            CurrentColor = Settings.WindowColor,
-            OnColorConfirmed = color => Settings.WindowColor = color,
-            OnColorCanceled = color => Settings.WindowColor = color,
-            OnColorPreviewed = color => Settings.WindowColor = color,
-        };
-
-        headerToggle = new CheckboxRowNode
-        {
-            Size = new Vector2(Width, 20),
-            String = Loc.Get("MeterEnableHeader"),
-            OnClick = val =>
-            {
-                if (isLoading) return;
-                Settings.HeaderEnabled = val;
-                ApplyDisplayDependencyState();
-            }
-        };
-
-        backgroundStyleDropdown = new LabeledEnumDropdownNode<MeterBackgroundStyle>
-        {
-            ShowStepButtons = true,
-            LabelWidth = ConfigurationLayout.StandardLabelWidth - TabSize,
-            Size = new Vector2(Width, 28),
-            LabelText = Loc.Get("MeterBackgroundStyle"),
-            Options = Enum.GetValues<MeterBackgroundStyle>().ToList(),
-            OnOptionSelected = value =>
-            {
-                if (isLoading) return;
-                Settings.BackgroundStyle = value;
-                if (value != MeterBackgroundStyle.Tooltip)
-                {
-                    Settings.WindowColor = Settings.WindowColor with { W = 1.0f };
-                    backgroundColorInput.CurrentColor = Settings.WindowColor;
-                }
-            },
-        };
-
-        headerHeightInput = new LabeledNumericInputNode
-        {
-            LabelWidth = ConfigurationLayout.StandardLabelWidth - TabSize,
-            Size = new Vector2(Width, 28),
-            LabelText = Loc.Get("MeterHeaderSpace"),
-            OnValueUpdate = val =>
-            {
-                if (isLoading) return;
-                Settings.HeaderHeight = val;
-            }
-        };
-
-        footerToggle = new CheckboxRowNode
-        {
-            Size = new Vector2(Width, 20),
-            String = Loc.Get("MeterEnableFooter"),
-            OnClick = val =>
-            {
-                if (isLoading) return;
-                Settings.FooterEnabled = val;
-                ApplyDisplayDependencyState();
-            }
-        };
-
-        footerHeightInput = new LabeledNumericInputNode
-        {
-            LabelWidth = ConfigurationLayout.StandardLabelWidth - TabSize,
-            Size = new Vector2(Width, 28),
-            LabelText = Loc.Get("MeterFooterSpace"),
-            OnValueUpdate = val =>
-            {
-                if (isLoading) return;
-                Settings.FooterHeight = val;
-            }
-        };
-
-        showLimitBreakToggle = new CheckboxRowNode
-        {
-            Size = new Vector2(Width, 20),
-            String = Loc.Get("MeterShowLimitBreak"),
-            OnClick = val =>
-            {
-                if (isLoading) return;
-                Settings.ShowLimitBreak = val;
-            }
-        };
-
-        showNonPlayerToggle = new CheckboxRowNode
-        {
-            Size = new Vector2(Width, 20),
-            String = Loc.Get("MeterShowNonPlayers"),
-            OnClick = val =>
-            {
-                if (isLoading) return;
-                Settings.ShowNonPlayerCombatants = val;
-            }
-        };
-
-        showPinSelfToggle = new CheckboxRowNode
-        {
-            Size = new Vector2(Width, 20),
-            String = Loc.Get("MeterPinSelf"),
-            OnClick = val =>
-            {
-                if (isLoading) return;
-                Settings.PinSelfToTop = val;
-                System.OverlayManager.Setup();
-            }
-        };
-
-        keepSelfVisibleToggle = new CheckboxRowNode
-        {
-            Size = new Vector2(Width, 20),
-            String = Loc.Get("MeterKeepSelfVisible"),
-            TextTooltip = Loc.Get("MeterKeepSelfTooltip"),
-            OnClick = value =>
-            {
-                if (!isLoading) Settings.KeepSelfVisibleWhenCollapsed = value;
-            }
-        };
-
-        selfHighlightToggle = new CheckboxRowNode
-        {
-            Size = new Vector2(Width, 20),
-            String = Loc.Get("MeterHighlightSelf"),
-            TextTooltip = Loc.Get("MeterHighlightSelfTooltip"),
-            OnClick = val =>
-            {
-                if (isLoading) return;
-                SelfRowOverride.Enabled = val;
-                ApplySelfOverrideState();
-                RecalculateSectionLayout();
-            }
-        };
-
-        selfTextTargetDropdown = new LabeledEnumDropdownNode<SelfTextOverrideMode>
-        {
-            LabelWidth = ConfigurationLayout.StandardLabelWidth - TabSize,
-            Size = new Vector2(Width, 28),
-            LabelText = Loc.Get("MeterSelfTextTarget"),
-            Options = Enum.GetValues<SelfTextOverrideMode>().ToList(),
-            SelectedOption = SelfRowOverride.TextColorMode,
-            OnOptionSelected = val =>
-            {
-                if (isLoading) return;
-                SelfRowOverride.TextColorMode = val;
-            },
-        };
-
-        selfTextColorToggle = new CheckboxRowNode
-        {
-            Size = new Vector2(Width, 20),
-            String = Loc.Get("MeterOverrideSelfTextColor"),
-            TextTooltip = Loc.Get("MeterSelfTextTargetTooltip"),
-            OnClick = val =>
-            {
-                if (isLoading) return;
-                SelfRowOverride.OverrideTextColor = val;
-                ApplySelfOverrideState();
-                RecalculateSectionLayout();
-            }
-        };
-
-        selfTextColorInput = new ColorInputRow
-        {
-            Label = Loc.Get("MeterSelfTextColor"),
-            Size = new Vector2(Width, 28),
-            DefaultColor = new SelfRowOverrideSettings().TextColor,
-            CurrentColor = SelfRowOverride.TextColor,
-            OnColorConfirmed = color => SelfRowOverride.TextColor = color,
-            OnColorCanceled = color => SelfRowOverride.TextColor = color,
-            OnColorPreviewed = color => SelfRowOverride.TextColor = color,
-        };
-
-        selfTextOutlineColorToggle = new CheckboxRowNode
-        {
-            Size = new Vector2(Width, 20),
-            String = Loc.Get("MeterOverrideSelfOutline"),
-            TextTooltip = Loc.Get("MeterSelfTextTargetTooltip"),
-            OnClick = val =>
-            {
-                if (isLoading) return;
-                SelfRowOverride.OverrideTextOutlineColor = val;
-                ApplySelfOverrideState();
-                RecalculateSectionLayout();
-            }
-        };
-
-        selfTextOutlineColorInput = new ColorInputRow
-        {
-            Label = Loc.Get("MeterSelfOutlineColor"),
-            Size = new Vector2(Width, 28),
-            DefaultColor = new SelfRowOverrideSettings().TextOutlineColor,
-            CurrentColor = SelfRowOverride.TextOutlineColor,
-            OnColorConfirmed = color => SelfRowOverride.TextOutlineColor = color,
-            OnColorCanceled = color => SelfRowOverride.TextOutlineColor = color,
-            OnColorPreviewed = color => SelfRowOverride.TextOutlineColor = color,
-        };
-
-        selfBarColorToggle = new CheckboxRowNode
-        {
-            Size = new Vector2(Width, 20),
-            String = Loc.Get("MeterOverrideSelfBarColor"),
-            OnClick = val =>
-            {
-                if (isLoading) return;
-                SelfRowOverride.OverrideBarColor = val;
-                ApplySelfOverrideState();
-                RecalculateSectionLayout();
-            }
-        };
-
-        selfBarColorInput = new ColorInputRow
-        {
-            Label = Loc.Get("MeterSelfBarColor"),
-            Size = new Vector2(Width, 28),
-            DefaultColor = new SelfRowOverrideSettings().BarColor,
-            CurrentColor = SelfRowOverride.BarColor,
-            OnColorConfirmed = color => SelfRowOverride.BarColor = color,
-            OnColorCanceled = color => SelfRowOverride.BarColor = color,
-            OnColorPreviewed = color => SelfRowOverride.BarColor = color,
-        };
-
-        selfTextStyleToggle = new CheckboxRowNode
-        {
-            Size = new Vector2(Width, 20),
-            String = Loc.Get("MeterOverrideSelfTextStyle"),
-            TextTooltip = Loc.Get("MeterSelfTextTargetTooltip"),
-            OnClick = val =>
-            {
-                if (isLoading) return;
-                SelfRowOverride.OverrideTextStyle = val;
-                ApplySelfOverrideState();
-                RecalculateSectionLayout();
-            }
-        };
-
-        selfTextFontSizeInput = new LabeledNumericInputNode
-        {
-            LabelWidth = ConfigurationLayout.StandardLabelWidth - 2 * TabSize,
-            Size = new Vector2(Width, 28),
-            LabelText = Loc.Get("MeterSelfTextSize"),
-            Min = 6,
-            Max = 72,
-            OnValueUpdate = val =>
-            {
-                if (isLoading) return;
-                SelfRowOverride.TextFontSize = (uint)val;
-            },
-        };
-
-        selfTextFontTypeDropdown = new LabeledEnumDropdownNode<FontType>
-        {
-            ShowStepButtons = true,
-            LabelWidth = ConfigurationLayout.StandardLabelWidth - 2 * TabSize,
-            Size = new Vector2(Width, 28),
-            LabelText = Loc.Get("MeterSelfTextFont"),
-            Options = Enum.GetValues<FontType>().ToList(),
-            SelectedOption = SelfRowOverride.TextFontType,
-            OnOptionSelected = val =>
-            {
-                if (isLoading) return;
-                SelfRowOverride.TextFontType = val;
-            },
-        };
-
-        selfTextFlagsInput = new LabeledTextFlagsInputNode
-        {
-            LabelWidth = ConfigurationLayout.StandardLabelWidth - 2 * TabSize,
-            Width = Width,
-            LabelText = Loc.Get("MeterSelfTextStyle"),
-            OnValueChanged = val =>
-            {
-                if (isLoading) return;
-                SelfRowOverride.TextFlags = val;
-            },
-        };
-
-        AddNode(layoutDropdown);
-        AddNode(statDropdown);
-        AddNode(maxRowsInput);
-        AddNode(scaleInput);
-        AddNode(rowHeightInput);
-        AddNode(rowSpacingInput);
-        AddNode(scrollbarToggle);
-        AddNode(backgroundCheckbox);
-        AddTab(1);
-        AddNode(backgroundStyleDropdown);
-        AddNode(backgroundColorInput);
-        SubtractTab(1);
-        AddNode(headerToggle);
-        AddTab(1);
-        AddNode(headerHeightInput);
-        SubtractTab(1);
-        AddNode(footerToggle);
-        AddTab(1);
-        AddNode(footerHeightInput);
-        SubtractTab(1);
-        AddNode(showLimitBreakToggle);
-        AddNode(showNonPlayerToggle);
-        AddNode(showPinSelfToggle);
-        AddNode(keepSelfVisibleToggle);
-        AddNode(selfHighlightToggle);
-        AddTab(1);
-        AddNode(selfTextTargetDropdown);
-        AddNode(selfTextColorToggle);
-        AddTab(1);
-        AddNode(selfTextColorInput);
-        SubtractTab(1);
-        AddNode(selfTextOutlineColorToggle);
-        AddTab(1);
-        AddNode(selfTextOutlineColorInput);
-        SubtractTab(1);
-        AddNode(selfBarColorToggle);
-        AddTab(1);
-        AddNode(selfBarColorInput);
-        SubtractTab(1);
-        AddNode(selfTextStyleToggle);
-        AddTab(1);
-        AddNode(selfTextFontSizeInput);
-        AddNode(selfTextFontTypeDropdown);
-        AddNode(selfTextFlagsInput);
-        SubtractTab(1);
-        SubtractTab(1);
-
-        ApplySelfOverrideState();
-    }
-
     private void ApplyDisplayDependencyState()
     {
-        if (backgroundColorInput == null
-            || headerHeightInput == null
-            || footerHeightInput == null)
-        {
-            return;
-        }
-
         backgroundColorInput.IsEnabled = Settings.ShowWindowBackground;
-        backgroundStyleDropdown!.IsEnabled = Settings.ShowWindowBackground;
-        headerHeightInput.IsEnabled = Settings.HeaderEnabled;
-        footerHeightInput.IsEnabled = Settings.FooterEnabled;
+        backgroundStyleDropdown.IsEnabled = Settings.ShowWindowBackground;
+        SetNumberEnabled(headerHeightInput, Settings.HeaderEnabled);
+        SetNumberEnabled(footerHeightInput, Settings.FooterEnabled);
         var horizontal = Settings.Layout == MeterLayout.Horizontal;
-        scrollbarToggle!.IsEnabled = !horizontal;
-        rowHeightInput!.LabelText = horizontal ? Loc.Get("MeterCardHeight") : Loc.Get("MeterRowHeight");
-        rowSpacingInput!.LabelText = horizontal ? Loc.Get("MeterCardSpacing") : Loc.Get("MeterRowSpacing");
-        showPinSelfToggle!.String = horizontal ? Loc.Get("MeterPinSelfCard") : Loc.Get("MeterPinSelf");
+        scrollbarToggle.IsEnabled = !horizontal;
+        rowHeightLabel.String = horizontal ? Loc.Get("MeterCardHeight") : Loc.Get("MeterRowHeight");
+        rowSpacingLabel.String = horizontal ? Loc.Get("MeterCardSpacing") : Loc.Get("MeterRowSpacing");
+        showPinSelfToggle.String = horizontal ? Loc.Get("MeterPinSelfCard") : Loc.Get("MeterPinSelf");
     }
 
     private void ApplySelfOverrideState()
     {
-        if (selfTextTargetDropdown == null
-            || selfTextColorToggle == null
-            || selfTextColorInput == null
-            || selfTextOutlineColorToggle == null
-            || selfTextOutlineColorInput == null
-            || selfBarColorToggle == null
-            || selfBarColorInput == null
-            || selfTextStyleToggle == null
-            || selfTextFontSizeInput == null
-            || selfTextFontTypeDropdown == null
-            || selfTextFlagsInput == null)
-        {
-            return;
-        }
-
-        var isEnabled = SelfRowOverride.Enabled;
-        var isTextColorEnabled = isEnabled && SelfRowOverride.OverrideTextColor;
-        var isTextOutlineColorEnabled = isEnabled && SelfRowOverride.OverrideTextOutlineColor;
-        var isBarColorEnabled = isEnabled && SelfRowOverride.OverrideBarColor;
-        var isTextStyleEnabled = isEnabled && SelfRowOverride.OverrideTextStyle;
-
-        selfTextTargetDropdown.IsVisible = true;
-        selfTextColorToggle.IsVisible = true;
-        selfTextColorInput.IsVisible = true;
-        selfTextOutlineColorToggle.IsVisible = true;
-        selfTextOutlineColorInput.IsVisible = true;
-        selfBarColorToggle.IsVisible = true;
-        selfBarColorInput.IsVisible = true;
-        selfTextStyleToggle.IsVisible = true;
-        selfTextFontSizeInput.IsVisible = true;
-        selfTextFontTypeDropdown.IsVisible = true;
-        selfTextFlagsInput.IsVisible = true;
-
-        selfTextTargetDropdown.IsEnabled = isEnabled;
-        SetCheckboxEnabled(selfTextColorToggle, isEnabled);
-        selfTextColorInput.IsEnabled = isTextColorEnabled;
-        SetCheckboxEnabled(selfTextOutlineColorToggle, isEnabled);
-        selfTextOutlineColorInput.IsEnabled = isTextOutlineColorEnabled;
-        SetCheckboxEnabled(selfBarColorToggle, isEnabled);
-        selfBarColorInput.IsEnabled = isBarColorEnabled;
-        SetCheckboxEnabled(selfTextStyleToggle, isEnabled);
-        selfTextFontSizeInput.IsEnabled = isTextStyleEnabled;
-        selfTextFontTypeDropdown.IsEnabled = isTextStyleEnabled;
-        selfTextFlagsInput.IsEnabled = isTextStyleEnabled;
+        var enabled = SelfRowOverride.Enabled;
+        selfTextTargetDropdown.IsEnabled = enabled;
+        selfTextColorToggle.IsEnabled = enabled;
+        selfTextColorInput.IsEnabled = enabled && SelfRowOverride.OverrideTextColor;
+        selfTextOutlineColorToggle.IsEnabled = enabled;
+        selfTextOutlineColorInput.IsEnabled = enabled && SelfRowOverride.OverrideTextOutlineColor;
+        selfBarColorToggle.IsEnabled = enabled;
+        selfBarColorInput.IsEnabled = enabled && SelfRowOverride.OverrideBarColor;
+        selfTextStyleToggle.IsEnabled = enabled;
+        var styleEnabled = enabled && SelfRowOverride.OverrideTextStyle;
+        SetNumberEnabled(selfTextFontSizeInput, styleEnabled);
+        selfTextFontTypeDropdown.IsEnabled = styleEnabled;
+        selfTextFlagsInput.IsEnabled = styleEnabled;
     }
 
-    private static void SetCheckboxEnabled(CheckboxRowNode checkbox, bool isEnabled)
-        => checkbox.IsEnabled = isEnabled;
+    private void SetNumberEnabled(NumericInputNode input, bool enabled)
+    {
+        input.IsEnabled = enabled;
+        var row = Content.Build().GetNodes<ConfigurationRowNode>().First(row => row.Nodes.Contains(input));
+        row.Alpha = enabled ? 1 : 0.45f;
+    }
 }

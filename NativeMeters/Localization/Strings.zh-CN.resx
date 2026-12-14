@@ -322,11 +322,10 @@
   <data name="ConnectionParserWarning" xml:space="preserve">
     <value>内置解析器（实验功能）
 
-• 持续伤害和持续治疗为估算值。
-  与ACT/IINACT的差异约为5%～10%。
-• 通过当前状态效果推算每次持续伤害的来源。
-  小队中有多个持续伤害效果时，归属可能不准确。
-如需精确统计，请使用ACT/IINACT。</value>
+多个持续伤害效果重叠时，
+解析器会估算每位玩家的伤害占比。
+无法确定持续治疗的来源时，
+该治疗量将计为自我治疗。</value>
   </data>
   <data name="ConnectionReconnect" xml:space="preserve">
     <value>重新连接</value>
@@ -598,6 +597,18 @@
   <data name="Enum_ParseFilter_Self" xml:space="preserve">
     <value>自身（含召唤物）</value>
   </data>
+  <data name="Enum_PartyListMenuIcon_Bubble" xml:space="preserve">
+    <value>感叹号气泡</value>
+  </data>
+  <data name="Enum_PartyListMenuIcon_Cog" xml:space="preserve">
+    <value>齿轮</value>
+  </data>
+  <data name="Enum_PartyListMenuSide_Left" xml:space="preserve">
+    <value>左侧</value>
+  </data>
+  <data name="Enum_PartyListMenuSide_Right" xml:space="preserve">
+    <value>右侧</value>
+  </data>
   <data name="Enum_PartyListMeterAnchor_HpBar" xml:space="preserve">
     <value>体力条</value>
   </data>
@@ -721,17 +732,20 @@
   <data name="Enum_TextFlags_WordWrap" xml:space="preserve">
     <value>按词换行</value>
   </data>
+  <data name="GeneralAllowParserCaptures" xml:space="preserve">
+    <value>允许记录解析器数据</value>
+  </data>
   <data name="GeneralBreakdownParser" xml:space="preserve">
     <value>使用内置解析器生成详细统计（包括使用ACT/IINACT时）</value>
+  </data>
+  <data name="GeneralCaptureFolderFailed" xml:space="preserve">
+    <value>无法打开记录文件夹：{0}</value>
   </data>
   <data name="GeneralClearAct" xml:space="preserve">
     <value>清空统计时也清空ACT</value>
   </data>
   <data name="GeneralClearMeter" xml:space="preserve">
     <value>清空统计</value>
-  </data>
-  <data name="GeneralDebugMode" xml:space="preserve">
-    <value>调试模式</value>
   </data>
   <data name="GeneralEnabled" xml:space="preserve">
     <value>启用</value>
@@ -767,6 +781,14 @@
   <data name="GeneralLanguageGame" xml:space="preserve">
     <value>使用游戏语言</value>
   </data>
+  <data name="GeneralOpenCaptureFolder" xml:space="preserve">
+    <value>打开文件夹</value>
+  </data>
+  <data name="GeneralParserCaptureHelp" xml:space="preserve">
+    <value>记录时需要运行内部解析器。
+使用下方按钮或命令开始或停止记录。
+即使开启隐私模式，本地文件也会包含战斗事件、角色名称和 ID。</value>
+  </data>
   <data name="GeneralPreview" xml:space="preserve">
     <value>预览</value>
   </data>
@@ -786,8 +808,17 @@
     <value>重置设置
 （长按按钮确认）</value>
   </data>
+  <data name="GeneralStartCapture" xml:space="preserve">
+    <value>开始记录</value>
+  </data>
+  <data name="GeneralStopCapture" xml:space="preserve">
+    <value>停止记录</value>
+  </data>
   <data name="GeneralSwitchLive" xml:space="preserve">
     <value>战斗开始时切换到实时统计</value>
+  </data>
+  <data name="GeneralTroubleshooting" xml:space="preserve">
+    <value>故障排除</value>
   </data>
   <data name="HudDisconnected" xml:space="preserve">
     <value>未连接到 ACT/IINACT</value>
@@ -1224,6 +1255,24 @@
   <data name="PartyListMemberText" xml:space="preserve">
     <value>队员文本</value>
   </data>
+  <data name="PartyListMenuIcon" xml:space="preserve">
+    <value>按钮图标：</value>
+  </data>
+  <data name="PartyListMenuOffset" xml:space="preserve">
+    <value>按钮偏移：</value>
+  </data>
+  <data name="PartyListMenuOnText" xml:space="preserve">
+    <value>点击统计文字打开快捷菜单</value>
+  </data>
+  <data name="PartyListMenuOpacity" xml:space="preserve">
+    <value>按钮不透明度 (%)</value>
+  </data>
+  <data name="PartyListMenuSide" xml:space="preserve">
+    <value>按钮位置：</value>
+  </data>
+  <data name="PartyListMenuTooltip" xml:space="preserve">
+    <value>NativeMeters 选项</value>
+  </data>
   <data name="PartyListMeter" xml:space="preserve">
     <value>小队列表统计</value>
   </data>
@@ -1281,6 +1330,9 @@
   </data>
   <data name="PartyListShowRaid" xml:space="preserve">
     <value>显示团队DPS</value>
+  </data>
+  <data name="PartyListShowMenu" xml:space="preserve">
+    <value>显示按钮</value>
   </data>
   <data name="PartyListShowSelf" xml:space="preserve">
     <value>显示自己</value>
@@ -1360,8 +1412,26 @@
   <data name="PresetPartyCards" xml:space="preserve">
     <value>小队卡片</value>
   </data>
+  <data name="PreviewAll" xml:space="preserve">
+    <value>全部预览</value>
+  </data>
   <data name="PreviewBoss" xml:space="preserve">
     <value>示例首领</value>
+  </data>
+  <data name="PreviewLive" xml:space="preserve">
+    <value>实时</value>
+  </data>
+  <data name="PreviewMoving" xml:space="preserve">
+    <value>动态</value>
+  </data>
+  <data name="PreviewRefresh" xml:space="preserve">
+    <value>更换示例数据</value>
+  </data>
+  <data name="PreviewRefreshAll" xml:space="preserve">
+    <value>更换所有示例数据</value>
+  </data>
+  <data name="PreviewStatic" xml:space="preserve">
+    <value>静态</value>
   </data>
   <data name="PreviewZone" xml:space="preserve">
     <value>示例区域</value>

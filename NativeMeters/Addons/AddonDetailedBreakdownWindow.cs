@@ -5,12 +5,17 @@ using System.Numerics;
 using FFXIVClientStructs.FFXIV.Client.System.Input;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.BaseTypes;
-using KamiToolKit.Nodes;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Components;
+using KamiToolKit.UI.Nodes.Layout;
 using NativeMeters.Localization;
 using NativeMeters.Models;
 using NativeMeters.Models.Breakdown;
 using NativeMeters.Nodes.Breakdown;
+using NativeMeters.Nodes.Configuration;
 using NativeMeters.Services;
 
 namespace NativeMeters.Addons;
@@ -18,15 +23,10 @@ namespace NativeMeters.Addons;
 public class AddonDetailedBreakdownWindow : NativeAddon
 {
     private const float ScrollbarContentGutter = 16.0f;
-    private const float TopRowHeight = 22.0f;
-    private const float TopRowGap = 4.0f;
-    private const float EncounterButtonWidth = 70.0f;
-    private const float SortDropdownWidth = 126.0f;
-    private const float LockButtonSize = 22.0f;
-    private const float TabRowY = 26.0f;
-    private const float SortRowY = 84.0f;
-    private const float HeaderRowY = 110.0f;
-    private const float ScrollRowY = 132.0f;
+    private const float ControlHeight = 24;
+    private const float EncounterButtonWidth = 70;
+    private const float SortDropdownWidth = 126;
+    private const float LockButtonWidth = 22;
 
     private TabBarNode tabBarNode = null!;
     private EncounterSummaryBarNode summaryBar = null!;
@@ -36,13 +36,14 @@ public class AddonDetailedBreakdownWindow : NativeAddon
     private TextButtonNode prevButton = null!;
     private TextButtonNode nextButton = null!;
     private TextNode encounterLabelNode = null!;
-    private EnumDropDownNode<BreakdownSortMode> sortDropdown = null!;
-    private PadlockButtonNode orderLockButton = null!;
+    private TextureButtonNode orderLockButton = null!;
 
     private BreakdownTab currentTab = BreakdownTab.Damage;
     private BreakdownSortMode sortMode = BreakdownSortMode.Output;
     private IMeterService? hookedService;
-    private int selectedEncounterIndex = -1;
+    private CombatDataMessage? selectedEncounter;
+    private string damageLabel = string.Empty;
+    private string healingLabel = string.Empty;
     private bool isOrderLocked;
 
     private readonly List<BreakdownPlayerSectionNode> sectionPool = new();
@@ -50,136 +51,123 @@ public class AddonDetailedBreakdownWindow : NativeAddon
     private readonly List<string> currentCombatantOrder = new();
     private readonly List<string> lockedCombatantOrder = new();
 
-    private readonly BreakdownTableLayout tableLayout = new();
+    private BreakdownTableLayout tableLayout = null!;
     private bool needsCollisionRefresh;
     private float lastScrollPosition = -1.0f;
     private bool isUiReady;
+    private bool togglePending;
+    private bool needsRefresh;
+
+    internal void RequestToggle() => togglePending = true;
+
+    internal void ApplyPendingChanges()
+    {
+        if (togglePending)
+        {
+            togglePending = false;
+            if (Service.ClientState.IsLoggedIn) Toggle();
+            return;
+        }
+
+        if (!isUiReady || !needsRefresh) return;
+        needsRefresh = false;
+        RefreshData();
+    }
 
     protected override unsafe void OnSetup(AtkUnitBase* addon, Span<AtkValue> atkValueSpan)
     {
         this.SetLocalizedTitle("WindowBreakdown");
-        var contentY = ContentStartPosition.Y;
-        var contentW = ContentSize.X;
-        var contentH = ContentSize.Y;
+        damageLabel = Loc.Get("BreakdownDamage");
+        healingLabel = Loc.Get("BreakdownHealing");
 
-        prevButton = new TextButtonNode
-        {
-            Position = ContentStartPosition,
-            Size = new Vector2(EncounterButtonWidth, TopRowHeight),
-            String = Loc.Get("BreakdownPrevious"),
-            IsVisible = true,
-            OnClick = () => NavigateEncounter(-1),
-        };
-        prevButton.AttachNode(this);
+        summaryBar = EncounterSummaryBarNode.Build();
+        tableLayout = new BreakdownTableLayout();
+        tableHeader = new BreakdownTableHeaderNode(tableLayout);
 
-        var nextX = ContentStartPosition.X + contentW - EncounterButtonWidth;
-        var sortX = ContentStartPosition.X + contentW - SortDropdownWidth;
-        var lockX = sortX - TopRowGap - LockButtonSize;
-
-        encounterLabelNode = new TextNode
-        {
-            Position = ContentStartPosition with { X = ContentStartPosition.X + EncounterButtonWidth + TopRowGap },
-            Size = new Vector2(Math.Max(0.0f, contentW - (EncounterButtonWidth + TopRowGap) * 2.0f), TopRowHeight),
-            FontSize = 13,
-            FontType = FontType.Axis,
-            TextFlags = TextFlags.Edge,
-            AlignmentType = AlignmentType.Center,
-            TextColor = new Vector4(1f, 1f, 1f, 0.9f),
-            String = Loc.Get("BreakdownLive"),
-            IsVisible = true,
-        };
-        encounterLabelNode.AttachNode(this);
-
-        sortDropdown = new EnumDropDownNode<BreakdownSortMode>
-        {
-            Position = ContentStartPosition with { X = sortX, Y = ContentStartPosition.Y + SortRowY },
-            Size = new Vector2(SortDropdownWidth, TopRowHeight),
-            GetLabelFunction = value => Loc.EnumLabel(value),
-            Options = Enum.GetValues<BreakdownSortMode>().ToList(),
-            SelectedOption = sortMode,
-            MaxListOptions = 4,
-            IsVisible = true,
-            OnOptionSelected = selected =>
+        var content = NativeUiBuilder.Create(ContentSize, ContentStartPosition, builder => builder
+            .HorizontalList(BuildEncounterRow, row => row.Height = ControlHeight)
+            .Spacer(4)
+            .TabBar((TabBarBuilder tabs) => tabs
+                .AddTab(damageLabel, () => SwitchTab(BreakdownTab.Damage))
+                .AddTab(healingLabel, () => SwitchTab(BreakdownTab.Healing)), out tabBarNode)
+            .Spacer(4)
+            .HorizontalList(row => row.Spacer(8).AddNode(summaryBar).Spacer(8), row =>
             {
-                sortMode = selected;
+                row.Height = 28;
+                row.FitHeight = false;
+            })
+            .Spacer(2)
+            .HorizontalList(BuildSortRow, row =>
+            {
+                row.Height = ControlHeight;
+                row.Alignment = HorizontalListAnchor.Right;
+            })
+            .Spacer(2)
+            .HorizontalList(row => row
+                .Spacer(BreakdownPlayerSectionNode.RowIndent)
+                .AddNode(tableHeader)
+                .Spacer(ScrollbarContentGutter), row => row.Height = BreakdownTableHeaderNode.TotalHeight)
+            .Scrolling(list => list.Build().ItemSpacing = 2, out scrollingContent, area =>
+            {
+                area.LayoutFill = LayoutFill.Vertical;
+                area.ContentNode.StretchWidth = false;
+            }));
 
-                if (isOrderLocked)
-                {
-                    lockedCombatantOrder.Clear();
-                }
-
-                RefreshData();
-            },
-        };
-        sortDropdown.AttachNode(this);
-
-        orderLockButton = new PadlockButtonNode
-        {
-            Position = ContentStartPosition with { X = lockX, Y = ContentStartPosition.Y + SortRowY },
-            Size = new Vector2(LockButtonSize, TopRowHeight),
-            IsLocked = isOrderLocked,
-            TextTooltip = Loc.Get("BreakdownLockOrder"),
-            IsVisible = true,
-            OnClick = OnOrderLockClicked,
-        };
-        orderLockButton.AttachNode(this);
-
-        nextButton = new TextButtonNode
-        {
-            Position = ContentStartPosition with { X = nextX },
-            Size = new Vector2(EncounterButtonWidth, TopRowHeight),
-            String = Loc.Get("BreakdownNext"),
-            IsVisible = true,
-            OnClick = () => NavigateEncounter(1),
-        };
-        nextButton.AttachNode(this);
-
-        tabBarNode = new TabBarNode
-        {
-            Position = ContentStartPosition with { Y = contentY + TabRowY },
-            Size = new Vector2(contentW, 24),
-            IsVisible = true,
-        };
-        tabBarNode.AttachNode(this);
-
-        tabBarNode.AddTab(Loc.Get("BreakdownDamage"), () => SwitchTab(BreakdownTab.Damage));
-        tabBarNode.AddTab(Loc.Get("BreakdownHealing"), () => SwitchTab(BreakdownTab.Healing));
-
-        summaryBar = new EncounterSummaryBarNode
-        {
-            Position = ContentStartPosition with { Y = contentY + 54 },
-            Size = new Vector2(contentW, 28),
-        };
-        summaryBar.AttachNode(this);
-
-        tableHeader = new BreakdownTableHeaderNode
-        {
-            Position = ContentStartPosition with { X = ContentStartPosition.X + BreakdownPlayerSectionNode.RowIndent, Y = contentY + HeaderRowY },
-            Size = new Vector2(contentW - BreakdownPlayerSectionNode.RowIndent, 20),
-            IsVisible = true,
-        };
-        tableHeader.SetLayout(tableLayout);
-        tableHeader.AttachNode(this);
-
-        var scrollY = contentY + ScrollRowY;
-        var scrollH = Math.Max(0, contentH - ScrollRowY);
-
-        scrollingContent = new ScrollingNode<VerticalListNode>
-        {
-            Position = ContentStartPosition with { Y = scrollY },
-            AutoHideScrollBar = true,
-            IsVisible = true,
-        };
-        scrollingContent.ContentNode.ItemSpacing = 2f;
-        scrollingContent.ContentNode.FitContents = true;
-        scrollingContent.Size = new Vector2(contentW, scrollH);
-        scrollingContent.ScrollBarNode.OnValueChanged = _ => QueueCollisionRefresh();
-        scrollingContent.AttachNode(this);
+        scrollingContent.ScrollBarNode.OnScrollChanged = _ => QueueCollisionRefresh();
+        if (currentTab == BreakdownTab.Healing) tabBarNode.SelectTab(healingLabel);
+        content.AttachNode(this);
 
         isUiReady = true;
         ReSubscribeToEvents();
 
         base.OnSetup(addon, atkValueSpan);
+    }
+
+    private void BuildEncounterRow(NodeBuilder row)
+    {
+        row.Build().ItemSpacing = 4;
+        row.TextButton(Loc.Get("BreakdownPrevious"), () => NavigateEncounter(-1), out prevButton,
+                button => button.Width = EncounterButtonWidth)
+            .Text(Loc.Get("BreakdownLive"), out encounterLabelNode, label =>
+            {
+                label.FontSize = 14;
+                label.TextFlags = TextFlags.Ellipsis;
+                label.AlignmentType = AlignmentType.Center;
+                label.LayoutFill = LayoutFill.Horizontal;
+            })
+            .TextButton(Loc.Get("BreakdownNext"), () => NavigateEncounter(1), out nextButton,
+                button => button.Width = EncounterButtonWidth);
+    }
+
+    // Padlock artwork and scaling from Kami's VanillaPlus LockChatButton.
+    private Vector2 OrderLockCoordinates => new(isOrderLocked ? 88 : 48, 0);
+
+    private void BuildSortRow(NodeBuilder row)
+    {
+        var modes = Enum.GetValues<BreakdownSortMode>().ToList();
+        row.Combo(modes, sortMode, SelectSortMode, value => Loc.EnumLabel(value), dropdown =>
+            {
+                dropdown.LayoutFill = LayoutFill.Disabled;
+                dropdown.Width = SortDropdownWidth;
+                dropdown.MaxListOptions = 4;
+            })
+            .Spacer(4)
+            .TextureButton("ui/uld/ActionBar.tex", OrderLockCoordinates, new Vector2(20, 24),
+                OnOrderLockClicked, out orderLockButton, button =>
+                {
+                    button.Size = new Vector2(LockButtonWidth, ControlHeight);
+                    button.TextTooltip = Loc.Get("BreakdownLockOrder");
+                });
+
+        orderLockButton.ImageNode.Scale = new Vector2(0.9f);
+        orderLockButton.ImageNode.Origin = orderLockButton.Size / 2;
+    }
+
+    private void SelectSortMode(BreakdownSortMode selected)
+    {
+        sortMode = selected;
+        if (isOrderLocked) lockedCombatantOrder.Clear();
+        needsRefresh = true;
     }
 
     public void ReSubscribeToEvents()
@@ -194,89 +182,58 @@ public class AddonDetailedBreakdownWindow : NativeAddon
         hookedService = System.InternalMeterService;
         hookedService.CombatDataUpdated += OnCombatDataUpdated;
 
-        RefreshData();
+        needsRefresh = true;
     }
 
     private void NavigateEncounter(int direction)
     {
         var history = System.InternalMeterService.GetEncounterHistory();
-        var maxIndex = history.Count - 1;
+        var index = System.InternalMeterService.IndexOfEncounter(selectedEncounter) - direction;
+        if (index < -1 || index >= history.Count) return;
 
-        if (direction < 0)
-        {
-            if (selectedEncounterIndex < 0) selectedEncounterIndex = 0;
-            else if (selectedEncounterIndex < maxIndex) selectedEncounterIndex++;
-            else return;
-        }
-        else
-        {
-            if (selectedEncounterIndex > 0) selectedEncounterIndex--;
-            else if (selectedEncounterIndex == 0) selectedEncounterIndex = -1;
-            else return;
-        }
-
+        selectedEncounter = index < 0 ? null : history[index];
         SetOrderLock(false);
-        RefreshData();
-        UpdateNavigationButtons();
+        needsRefresh = true;
     }
 
-    private void UpdateNavigationButtons()
+    private void UpdateEncounterNavigation()
     {
-        var history = System.InternalMeterService.GetEncounterHistory();
-        var maxIndex = history.Count - 1;
-
-        prevButton.IsEnabled = maxIndex >= 0 && selectedEncounterIndex < maxIndex;
-        nextButton.IsEnabled = selectedEncounterIndex >= 0;
-    }
-
-    private void UpdateEncounterLabel()
-    {
-        if (selectedEncounterIndex < 0)
+        var service = System.InternalMeterService;
+        var index = service.IndexOfEncounter(selectedEncounter);
+        prevButton.IsEnabled = index + 1 < service.GetEncounterHistory().Count;
+        nextButton.IsEnabled = index >= 0;
+        if (index < 0)
         {
+            selectedEncounter = null;
             encounterLabelNode.String = Loc.Get("BreakdownLive");
             return;
         }
 
-        var history = System.InternalMeterService.GetEncounterHistory();
-        if (selectedEncounterIndex < history.Count)
-        {
-            var enc = history[selectedEncounterIndex].Encounter;
-            var title = enc?.Title ?? Loc.Get("BreakdownUnknown");
-            var dur = enc?.Duration.ToString(@"mm\:ss") ?? "0:00";
-            encounterLabelNode.String = Loc.Format("BreakdownEncounterTitle", title, dur);
-        }
-        else
-        {
-            encounterLabelNode.String = Loc.Get("BreakdownNoData");
-        }
+        var enc = selectedEncounter?.Encounter;
+        var title = enc?.Title ?? Loc.Get("BreakdownUnknown");
+        var dur = enc?.Duration.ToString(@"mm\:ss") ?? "0:00";
+        encounterLabelNode.String = Loc.Format("BreakdownEncounterTitle", title, dur);
     }
 
-    private void SwitchTab(BreakdownTab tab, bool fromController = false)
+    private void SwitchTab(BreakdownTab tab)
     {
-        if (fromController)
-        {
-
-        }
         if (currentTab == tab) return;
         currentTab = tab;
-        RefreshData();
+        needsRefresh = true;
     }
 
-    private void OnCombatDataUpdated()
-    {
-        if (selectedEncounterIndex < 0)
-            RefreshData();
-    }
+    private void OnCombatDataUpdated() => needsRefresh = true;
 
     private void RefreshData()
     {
-        if (!isUiReady) return;
+        UpdateEncounterNavigation();
 
-        UpdateEncounterLabel();
+        bool isDamageMode = currentTab == BreakdownTab.Damage;
+        tableHeader.UpdateLabels(isDamageMode ? damageLabel : healingLabel, isDamageMode ? "DPS" : "HPS");
 
-        var (encounter, combatants) = GetCurrentData();
-
-        if (encounter == null || combatants == null)
+        using var visibility = new LayoutVisibilityScope(scrollingContent.ContentNode);
+        var snapshot = System.InternalMeterService.GetBreakdownSnapshot(selectedEncounter);
+        if (snapshot?.Encounter == null || snapshot.Combatant == null)
         {
             summaryBar.Update(null, currentTab);
             currentCombatantOrder.Clear();
@@ -286,24 +243,18 @@ public class AddonDetailedBreakdownWindow : NativeAddon
             return;
         }
 
+        var encounter = snapshot.Encounter;
+        var combatants = snapshot.Combatant.Values.ToList();
         summaryBar.Update(encounter, currentTab);
         OrderCombatants(combatants);
 
-        bool isDamageMode = currentTab == BreakdownTab.Damage;
         float listWidth = GetScrollingContentWidth();
-        tableHeader.Width = Math.Max(0, listWidth - BreakdownPlayerSectionNode.RowIndent);
-        tableHeader.UpdateLabels(isDamageMode ? Loc.Get("BreakdownDamage") : Loc.Get("BreakdownHealing"), isDamageMode ? "DPS" : "HPS");
 
         double duration = encounter.DURATION > 0 ? encounter.DURATION : 1.0;
 
         while (sectionPool.Count < combatants.Count)
         {
-            var section = new BreakdownPlayerSectionNode
-            {
-                Width = listWidth,
-                IsVisible = false,
-            };
-            section.InitializeLayout(tableLayout);
+            var section = new BreakdownPlayerSectionNode(tableLayout) { IsVisible = false };
             section.OnToggle = isExpanded =>
             {
                 if (!string.IsNullOrEmpty(section.CombatantKey))
@@ -318,7 +269,7 @@ public class AddonDetailedBreakdownWindow : NativeAddon
                     }
                 }
 
-                RecalculateScrollingContent();
+                needsRefresh = true;
             };
             sectionPool.Add(section);
             scrollingContent.ContentNode.AddNode(section);
@@ -329,8 +280,8 @@ public class AddonDetailedBreakdownWindow : NativeAddon
             var section = sectionPool[i];
             var combatantKey = BreakdownPlayerSectionNode.GetCombatantKey(combatants[i]);
             section.IsVisible = true;
-            section.Width = listWidth;
-            section.SetCollapsed(!expandedCombatantKeys.Contains(combatantKey), false);
+            if (section.Width != listWidth) section.Width = listWidth;
+            section.SetCollapsed(!expandedCombatantKeys.Contains(combatantKey));
             section.SetData(combatants[i], currentTab, duration);
         }
 
@@ -338,7 +289,6 @@ public class AddonDetailedBreakdownWindow : NativeAddon
             sectionPool[i].IsVisible = false;
 
         RecalculateScrollingContent();
-        UpdateNavigationButtons();
     }
 
     private float GetScrollingContentWidth()
@@ -346,48 +296,30 @@ public class AddonDetailedBreakdownWindow : NativeAddon
 
     private void RecalculateScrollingContent()
     {
-        scrollingContent.RecalculateSizes();
+        var scrollBar = scrollingContent.ScrollBarNode;
+        var position = scrollBar.ScrollPosition;
+        scrollingContent.UpdateLayout();
         scrollingContent.ContentNode.Width = GetScrollingContentWidth();
-        scrollingContent.ContentNode.RecalculateLayout();
-        scrollingContent.ScrollBarNode.UpdateScrollParams();
+        scrollingContent.ContentNode.UpdateLayout();
+        scrollBar.UpdateScrollParams();
+        scrollBar.ScrollPosition = Math.Clamp(position, 0, scrollBar.ScrollMaxPosition);
         QueueCollisionRefresh();
     }
 
     private void QueueCollisionRefresh()
         => needsCollisionRefresh = true;
 
-    private (Encounter? encounter, List<Combatant>? combatants) GetCurrentData()
-    {
-        if (selectedEncounterIndex < 0)
-        {
-            if (!System.InternalMeterService.HasCombatData())
-                return (null, null);
-
-            return (System.InternalMeterService.GetEncounter(),
-                    System.InternalMeterService.GetCombatants().ToList());
-        }
-
-        var history = System.InternalMeterService.GetEncounterHistory();
-        if (selectedEncounterIndex >= history.Count)
-            return (null, null);
-
-        var snapshot = history[selectedEncounterIndex];
-        return (snapshot.Encounter, snapshot.Combatant.Values.ToList());
-    }
-
     private void OnOrderLockClicked()
     {
-        SetOrderLock(orderLockButton.IsLocked);
-        RefreshData();
+        SetOrderLock(!isOrderLocked);
+        needsRefresh = true;
     }
 
     private void SetOrderLock(bool locked)
     {
+        if (orderLockButton == null || isOrderLocked == locked) return;
         isOrderLocked = locked;
-        if (orderLockButton != null)
-        {
-            orderLockButton.IsLocked = locked;
-        }
+        orderLockButton.TextureCoordinates = OrderLockCoordinates;
 
         lockedCombatantOrder.Clear();
         if (locked)
@@ -437,9 +369,7 @@ public class AddonDetailedBreakdownWindow : NativeAddon
             {
                 Combatant = combatant,
                 SortedIndex = sortedIndex,
-                LockedIndex = lockedIndex.TryGetValue(BreakdownPlayerSectionNode.GetCombatantKey(combatant), out var index)
-                    ? index
-                    : int.MaxValue,
+                LockedIndex = lockedIndex.GetValueOrDefault(BreakdownPlayerSectionNode.GetCombatantKey(combatant), int.MaxValue),
             })
             .OrderBy(entry => entry.LockedIndex)
             .ThenBy(entry => entry.SortedIndex)
@@ -511,6 +441,7 @@ public class AddonDetailedBreakdownWindow : NativeAddon
     protected override unsafe void OnUpdate(AtkUnitBase* addon)
     {
         base.OnUpdate(addon);
+        if (!isUiReady) return;
 
         var currentScrollPosition = scrollingContent?.ScrollBarNode.ScrollPosition ?? 0.0f;
         if (Math.Abs(currentScrollPosition - lastScrollPosition) > 0.1f)
@@ -525,19 +456,24 @@ public class AddonDetailedBreakdownWindow : NativeAddon
             needsCollisionRefresh = false;
         }
 
-        if (UIInputData.Instance()->IsInputIdDown(inputId: InputId.TAB_PREV))
-        {
-            SwitchTab(currentTab == BreakdownTab.Damage ? BreakdownTab.Healing : BreakdownTab.Damage);
-        }
-        if (UIInputData.Instance()->IsInputIdDown(inputId: InputId.TAB_NEXT))
-        {
-            SwitchTab(currentTab == BreakdownTab.Damage ? BreakdownTab.Healing : BreakdownTab.Damage);
-        }
+        ref var focus = ref RaptureAtkUnitManager.Instance()->FocusedUnitsList;
+        if (focus.Count == 0 || focus.Entries[focus.Count - 1].Value != addon) return;
+
+        var input = UIInputData.Instance();
+        if (input->IsInputIdDown(InputId.TAB_PREV) || input->IsInputIdDown(InputId.TAB_NEXT))
+            tabBarNode.SelectTab(currentTab == BreakdownTab.Damage ? healingLabel : damageLabel);
+    }
+
+    protected override unsafe void OnHide(AtkUnitBase* addon)
+    {
+        isUiReady = false;
+        base.OnHide(addon);
     }
 
     protected override unsafe void OnFinalize(AtkUnitBase* addon)
     {
         isUiReady = false;
+        needsRefresh = false;
         needsCollisionRefresh = false;
         lastScrollPosition = -1.0f;
         if (hookedService != null)
@@ -546,6 +482,7 @@ public class AddonDetailedBreakdownWindow : NativeAddon
             hookedService = null;
         }
 
+        selectedEncounter = null;
         sectionPool.Clear();
         tabBarNode = null!;
         summaryBar = null!;
@@ -554,7 +491,6 @@ public class AddonDetailedBreakdownWindow : NativeAddon
         prevButton = null!;
         nextButton = null!;
         encounterLabelNode = null!;
-        sortDropdown = null!;
         orderLockButton = null!;
 
         base.OnFinalize(addon);

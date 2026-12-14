@@ -1,8 +1,10 @@
 using System;
 using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.BaseTypes;
-using KamiToolKit.Nodes;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Nodes.Components;
+using KamiToolKit.UI.Nodes.Layout;
 using NativeMeters.Configuration;
 using NativeMeters.Configuration.ImportExport;
 using NativeMeters.Configuration.Presets;
@@ -31,23 +33,23 @@ public sealed class AddMeterDialogAddon : NativeAddon
         var width = ContentSize.X - DialogInset * 2;
         var buttonY = ContentStartPosition.Y + ContentSize.Y - FooterInset;
 
-        editor = new SetupMeterNode(width, buttonY - start.Y - FooterClearance, new SetupSampleFight(), RefreshNavigation)
-        {
-            Position = start,
-        };
+        editor = SetupMeterNode.Build(width, buttonY - start.Y - FooterClearance,
+            new SetupSampleFight(), RefreshNavigation);
+        editor.Position = start;
         editor.AttachNode(this);
-        cancel = AddButton(Loc.Get("MeterCancel"), 1, start.X, ButtonWidth, Close);
-        import = AddButton(Loc.Get("MeterImportClipboard"), 2, start.X + width - ButtonWidth - buttonGap - importWidth, importWidth, ImportFromClipboard);
-        add = AddButton(Loc.Get("MeterAdd"), 3, start.X + width - ButtonWidth, ButtonWidth, CreateFromEditor);
-        RefreshNavigation();
 
-        TextButtonNode AddButton(string label, int index, float x, float buttonWidth, Action clicked)
-        {
-            var button = FooterButton(label, index, buttonWidth, clicked);
-            button.Position = new Vector2(x, buttonY);
-            button.AttachNode(this);
-            return button;
-        }
+        var footer = new NodeBuilder<HorizontalListNode>();
+        footer.TextButton(Loc.Get("MeterCancel"), Close, out cancel, node => node.Width = ButtonWidth)
+            .AddNode(new HorizontalListNode())
+            .TextButton(Loc.Get("MeterImportClipboard"), ImportFromClipboard, out import, node => node.Width = importWidth)
+            .Spacer(buttonGap)
+            .TextButton(Loc.Get("MeterAdd"), CreateFromEditor, out add, node => node.Width = ButtonWidth);
+        var buttons = footer.Build();
+        buttons.FitHeight = true;
+        buttons.Position = new Vector2(start.X, buttonY);
+        buttons.Size = new Vector2(width, ConfigurationLayout.ControlHeight);
+        buttons.AttachNode(this);
+        RefreshNavigation();
     }
 
     protected override unsafe void OnUpdate(AtkUnitBase* addon)
@@ -73,11 +75,14 @@ public sealed class AddMeterDialogAddon : NativeAddon
         add.IsEnabled = editor.CanContinue;
         const int editorNavStart = 16;
         var end = editor.ApplyNavigation(editorNavStart, add.IsEnabled ? 3 : 1);
-        cancel.NavUp = import.NavUp = add.NavUp = end - 1;
+        cancel.NavIndex = 1;
+        import.NavIndex = 2;
+        add.NavIndex = 3;
+        cancel.NavUp = import.NavUp = add.NavUp = (byte)(end - 1);
         cancel.NavDown = import.NavDown = add.NavDown = editorNavStart;
         cancel.NavRight = 2;
         import.NavLeft = 1;
-        import.NavRight = add.IsEnabled ? 3 : 0;
+        import.NavRight = (byte)(add.IsEnabled ? 3 : 0);
         add.NavLeft = 2;
     }
 

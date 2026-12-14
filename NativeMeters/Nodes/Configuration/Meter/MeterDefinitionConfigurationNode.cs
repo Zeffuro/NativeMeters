@@ -2,18 +2,20 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Numerics;
-using KamiToolKit.Classes;
-using KamiToolKit.Enums;
-using KamiToolKit.Nodes;
-using KamiToolKit.Nodes.Simplified;
+using FFXIVClientStructs.FFXIV.Component.GUI;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.Core.Interfaces;
+using KamiToolKit.UI;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Components;
+using KamiToolKit.UI.Nodes.Layout;
 using NativeMeters.Configuration;
 using NativeMeters.Configuration.ImportExport;
 using NativeMeters.Configuration.Persistence;
 using NativeMeters.Configuration.Presets;
 using NativeMeters.Extensions;
-using NativeMeters.Nodes.Configuration;
 using NativeMeters.Nodes.Configuration.Meter.Sections;
-using NativeMeters.Nodes.LayoutNodes;
 using NativeMeters.Services;
 using NativeMeters.Localization;
 
@@ -21,109 +23,108 @@ namespace NativeMeters.Nodes.Configuration.Meter;
 
 public sealed class MeterDefinitionConfigurationNode : ResNode
 {
+    private sealed class EditorLayout : VerticalListNode
+    {
+        private bool overflow;
+
+        protected override void AssignNavigationIndices(ref int currentIndex)
+        {
+            currentIndex = MeterManagementNode.EditorNavigationIndex;
+            base.AssignNavigationIndices(ref currentIndex);
+            overflow = currentIndex > ConfigurationNavigation.FirstPopupIndex;
+        }
+
+        protected override void OnNavigationUpdate()
+        {
+            base.OnNavigationUpdate();
+            if (Nodes.Count < 2) return;
+
+            const int sidebar = ConfigurationPageNode.FirstIndex;
+            if (overflow)
+            {
+                var body = (ScrollingNode<VerticalListNode>)Nodes[1];
+                body.ScrollBarNode.NavIndex = 0;
+                ConfigurationNavigation.Apply([Nodes[0], body.ContentNode], MeterManagementNode.EditorNavigationIndex,
+                    sidebar, sidebar, sidebar, sidebar, ConfigurationNavigation.FirstPopupIndex);
+                return;
+            }
+
+            var group = (INavigationChildren)this;
+            foreach (var target in group.GetNavigationTargets(NavigationEdge.Left)) target.NavLeft = sidebar;
+            foreach (var target in group.GetNavigationTargets(NavigationEdge.Top)) target.NavUp = sidebar;
+        }
+    }
+
     private const float ScrollbarContentGutter = 14.0f;
-
-    public Action? OnLayoutChanged { get; init; }
-    public int NavigationStartIndex { get; set; } = 150;
-    public int NavigationReturnIndex { get; set; } = 7;
-
     private MeterSettings settings = new();
-
-    public static bool IsRefreshing { get; private set; } = false;
+    private bool isRefreshing;
 
     private readonly VerticalListNode containerLayout;
-    private readonly ResNode headerContainer;
+    private readonly HorizontalListNode headerContainer;
     private readonly HorizontalListNode buttonsList;
     private readonly ScrollingNode<VerticalListNode> scrollingArea;
     private readonly MeterImportConfirmationAddon importConfirmation;
-    private readonly Action<MeterSettings>? onNameChanged;
+    private readonly Action<MeterSettings>? onLabelChanged;
 
     private readonly List<MeterConfigSection> sections = [];
     private readonly Dictionary<MeterConfigSection, bool> sectionExpandedStates = [];
 
-    internal MeterDefinitionConfigurationNode(MeterImportConfirmationAddon importConfirmation, Action<MeterSettings>? onNameChanged = null)
+    internal ScrollingNode<VerticalListNode> EditorScroll => scrollingArea;
+
+    internal MeterDefinitionConfigurationNode(MeterImportConfirmationAddon importConfirmation,
+        Action<MeterSettings>? onLabelChanged = null)
     {
         this.importConfirmation = importConfirmation;
-        this.onNameChanged = onNameChanged;
-        containerLayout = new VerticalListNode
-        {
-            ItemSpacing = 4.0f,
-            FitContents = false
-        };
+        this.onLabelChanged = onLabelChanged;
+        var builder = new NodeBuilder<EditorLayout>();
+        containerLayout = builder.Build();
+        containerLayout.ItemSpacing = 4;
         containerLayout.AttachNode(this);
 
-        headerContainer = new ResNode
+        var header = new NodeBuilder<HorizontalListNode>();
+        headerContainer = header.Build();
+        headerContainer.Height = 32;
+        headerContainer.LayoutFill = LayoutFill.Disabled;
+        header.Spacer(5).Text(Loc.Get("MeterHeading"), out var title, text =>
         {
-            Height = 32,
-        };
-        containerLayout.AddNode(headerContainer);
-
-        var titleLabel = new LabelTextNode
-        {
-            String = Loc.Get("MeterHeading"),
-            FontSize = 18,
-            TextColor = ColorHelper.GetColor(50),
-            Size = new Vector2(200, 32),
-            Position = new Vector2(5, 0)
-        };
-        titleLabel.AttachNode(headerContainer);
-
-        buttonsList = new HorizontalListNode
-        {
-            Height = 32,
-            ItemSpacing = 2.0f,
-            Alignment = HorizontalListAnchor.Right
-        };
-        buttonsList.AttachNode(headerContainer);
-
-        var presetsDropdown = new StringDropDownNode
-        {
-            Size = new Vector2(250, 28),
-            Options = MeterPresets.GetPresetNames(),
-            OnOptionSelected = HandlePresetSelection
-        };
-        buttonsList.AddNode(presetsDropdown);
-
-        buttonsList.AddNode(new ImGuiIconButtonNode
-        {
-            Width = 28, Height = 28,
-            TexturePath = Path.Combine(Service.PluginInterface.AssemblyLocation.Directory?.FullName!, @"Assets\Icons\download.png"),
-            TextTooltip = Loc.Get("MeterImportTooltip"),
-            OnClick = HandleImport
+            text.FontSize = 18;
+            text.LineSpacing = 24;
+            text.AlignmentType = AlignmentType.Left;
+            text.TextFlags = TextFlags.Ellipsis;
+            text.TextColor = ColorHelper.GetColor(50);
+            text.LayoutFill = LayoutFill.Horizontal;
         });
+        title.Height = headerContainer.Height;
 
-        buttonsList.AddNode(new ImGuiIconButtonNode
-        {
-            Width = 28, Height = 28,
-            TexturePath = Path.Combine(Service.PluginInterface.AssemblyLocation.Directory?.FullName!, @"Assets\Icons\upload.png"),
-            TextTooltip = Loc.Get("MeterExportTooltip"),
-            OnClick = () => ConfigPorter.TryExportMeterToClipboard(settings)
-        });
+        var buttons = new NodeBuilder<HorizontalListNode>();
+        buttonsList = buttons.Build();
+        buttonsList.LayoutFill = LayoutFill.Disabled;
+        buttonsList.Size = new Vector2(200, ConfigurationLayout.ControlHeight);
+        buttonsList.Y = (headerContainer.Height - buttonsList.Height) / 2;
+        buttonsList.ItemSpacing = 2;
 
-        scrollingArea = new ScrollingNode<VerticalListNode>
-        {
-            ContentNode =
+        var icons = Path.Combine(Service.PluginInterface.AssemblyLocation.Directory!.FullName, @"Assets\Icons");
+        buttons.ImGuiButton(Path.Combine(icons, "upload.png"), () => ConfigPorter.TryExportMeterToClipboard(settings),
+            button =>
             {
-                FitContents = true,
-                FitWidth = false,
-                ItemSpacing = 6.0f,
-            },
-            AutoHideScrollBar = true,
-            ScrollSpeed = 36,
-            Size = Size
-        };
-        containerLayout.AddNode(scrollingArea);
+                button.Size = new Vector2(ConfigurationLayout.ControlHeight);
+                button.TextTooltip = Loc.Get("MeterExportTooltip");
+            })
+            .ImGuiButton(Path.Combine(icons, "download.png"), HandleImport, button =>
+            {
+                button.Size = new Vector2(ConfigurationLayout.ControlHeight);
+                button.TextTooltip = Loc.Get("MeterImportTooltip");
+            })
+            .Combo(MeterPresets.GetPresetNames(), HandlePresetSelection, name => name);
+        header.AddNode(buttonsList).Spacer(10);
 
-        sections.Add(new MeterGeneralSection(() => settings, onNameChanged)
+        sections.Add(new MeterGeneralSection(() => settings, onLabelChanged)
         {
-            Width = 200,
             String = Loc.Get("MeterGeneralSettings"),
-            IsCollapsed = false,
         });
-        sections.Add(new MeterDisplaySection(() => settings)
+        sections.Add(new MeterDisplaySection(() => settings, HandleLayoutChange, onLabelChanged)
         {
             String = Loc.Get("MeterDisplaySettings"),
-            IsCollapsed = false,
         });
         sections.Add(new MeterComponentsSection(() => settings, HandleLayoutChange, ComponentTarget.Header)
         {
@@ -138,11 +139,26 @@ public sealed class MeterDefinitionConfigurationNode : ResNode
             String = Loc.Get("MeterFooterComponents"),
         });
 
+        sections[0].Uncollapse(false);
+        sections[1].Uncollapse(false);
+
+        builder.AddNode(headerContainer)
+            .Scrolling(content =>
+            {
+                content.Build().ItemSpacing = 6;
+                content.AddNode(sections);
+            }, out scrollingArea, area =>
+            {
+                area.LayoutFill = LayoutFill.Vertical;
+                area.ContentNode.StretchWidth = false;
+                area.ScrollSpeed = 36;
+            });
+
         foreach (var section in sections)
         {
             sectionExpandedStates[section] = !section.IsCollapsed;
 
-            section.OnToggle = _ =>
+            section.OnCollapseToggled = _ =>
             {
                 var isExpanded = !section.IsCollapsed;
                 if (sectionExpandedStates.TryGetValue(section, out var previousExpandedState)
@@ -163,8 +179,6 @@ public sealed class MeterDefinitionConfigurationNode : ResNode
                     HandleLayoutChange();
                 }
             };
-
-            scrollingArea.ContentNode.AddNode(section);
         }
     }
 
@@ -172,17 +186,9 @@ public sealed class MeterDefinitionConfigurationNode : ResNode
     {
         base.OnSizeChanged();
 
+        ConfigurationLayout.SetWidth(buttonsList, Math.Max(200, Width * 0.6f));
         ConfigurationLayout.SetSize(containerLayout, Size);
-
-        ConfigurationLayout.SetWidth(headerContainer, Width);
-
-        float buttonsWidth = Math.Max(200, Width * 0.6f);
-        ConfigurationLayout.SetSize(buttonsList, new Vector2(buttonsWidth, 32));
-        buttonsList.Position = new Vector2(Width - buttonsWidth - 10, 2);
-        buttonsList.RecalculateLayout();
-
-        var scrollHeight = Math.Max(0, Height - headerContainer.Height - containerLayout.ItemSpacing);
-        ConfigurationLayout.SetSize(scrollingArea, new Vector2(Width, scrollHeight));
+        headerContainer.UpdateLayout();
 
         HandleLayoutChange();
     }
@@ -192,51 +198,31 @@ public sealed class MeterDefinitionConfigurationNode : ResNode
         if (ReferenceEquals(settings, meterSettings)) return;
         settings = meterSettings;
 
-        IsRefreshing = true;
-        try
-        {
-            foreach (var section in sections)
-            {
-                section.Refresh();
-            }
-        }
-        finally
-        {
-            IsRefreshing = false;
-        }
-        HandleLayoutChange();
+        RefreshSections(reset: false);
     }
 
-    private void RefreshAllSections()
+    private void RefreshSections(bool reset)
     {
-        scrollingArea.IsVisible = false;
-        IsRefreshing = true;
+        isRefreshing = true;
         try
         {
             foreach (var section in sections)
             {
-                section.IsInitialized = false;
+                if (reset) section.IsInitialized = false;
                 section.Refresh();
             }
         }
         finally
         {
-            IsRefreshing = false;
-            scrollingArea.IsVisible = true;
+            isRefreshing = false;
         }
         HandleLayoutChange();
     }
 
     private void HandleLayoutChange()
     {
-        if (IsRefreshing) return;
-        RecalculateScrollingContent();
-        ConfigurationNavigation.Apply(scrollingArea.ContentNode, NavigationStartIndex, NavigationReturnIndex, NavigationReturnIndex, NavigationReturnIndex, NavigationReturnIndex);
-        OnLayoutChanged?.Invoke();
-    }
+        if (isRefreshing) return;
 
-    private void RecalculateScrollingContent()
-    {
         using var layoutVisibility = new LayoutVisibilityScope(scrollingArea.ContentNode);
         var oldScrollPosition = scrollingArea.ScrollBarNode.ScrollPosition;
         var contentWidth = Math.Max(0.0f, scrollingArea.Width - ScrollbarContentGutter);
@@ -246,26 +232,23 @@ public sealed class MeterDefinitionConfigurationNode : ResNode
         foreach (var section in sections)
         {
             ConfigurationLayout.SetWidth(section, contentWidth);
+            section.UpdateLayout();
         }
 
-        // The first pass lets nested sections settle after width/visibility changes;
-        // the second pass positions siblings using those final section heights.
-        scrollingArea.ContentNode.RecalculateLayout();
-        scrollingArea.ContentNode.RecalculateLayout();
+        scrollingArea.ContentNode.UpdateLayout();
         scrollingArea.ScrollBarNode.UpdateScrollParams();
         scrollingArea.ScrollBarNode.ScrollPosition = Math.Clamp(oldScrollPosition, 0, scrollingArea.ScrollBarNode.ScrollMaxPosition);
     }
 
     private void HandlePresetSelection(string presetName)
     {
-        if (settings == null) return;
-
         System.OverlayManager.CancelPlacement(settings);
         MeterPresets.ApplyPreset(presetName, settings);
 
         ConfigRepository.Save(System.Config);
         System.OverlayManager.Setup();
-        RefreshAllSections();
+        RefreshSections(reset: true);
+        onLabelChanged?.Invoke(settings);
     }
 
     private void HandleImport()
@@ -282,12 +265,11 @@ public sealed class MeterDefinitionConfigurationNode : ResNode
             if (!ReferenceEquals(config, System.Config) || !ReferenceEquals(target, settings) || !config.Meters.Contains(target)) return;
 
             System.OverlayManager.CancelPlacement(target);
-            var originalName = target.Name;
             MeterPresets.ApplySettings(imported, target);
             ConfigRepository.Save(config);
             System.OverlayManager.Setup();
-            RefreshAllSections();
-            if (target.Name != originalName) onNameChanged?.Invoke(target);
+            RefreshSections(reset: true);
+            onLabelChanged?.Invoke(target);
             Service.NotificationManager.Success(Loc.Get("NotifyMeterImported"));
         });
     }

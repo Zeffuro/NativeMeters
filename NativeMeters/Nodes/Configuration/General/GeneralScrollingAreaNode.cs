@@ -1,83 +1,56 @@
 using System;
-using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Nodes;
-using NativeMeters.Configuration;
+using KamiToolKit.Controls.Builders;
+using NativeMeters.Commands;
 using NativeMeters.Localization;
 using NativeMeters.Nodes.Configuration.Dtr;
-using CheckboxNode = NativeMeters.Nodes.Input.SyncedCheckboxNode;
 
 namespace NativeMeters.Nodes.Configuration.General;
 
-public sealed class GeneralScrollingAreaNode : ScrollingNode<VerticalListNode>
+public sealed class GeneralScrollingAreaNode : ConfigurationScrollingAreaNode
 {
-    private const int FirstContentNavIndex = 6;
-    private const float ActionBarHeight = 36.0f;
-
-    private readonly ImportExportResetNode actionBar;
-    private readonly CategoryTextNode heading;
-
-    public int TabBarNavIndex { get; set; } = 1;
+    private readonly GeneralConfigurationNode general;
 
     public GeneralScrollingAreaNode(Action<string?> changeLanguage)
-    {
-        GeneralSettings config = System.Config.General;
-
-        actionBar = new ImportExportResetNode { Height = ActionBarHeight };
-        actionBar.AttachNode(this);
-        heading = new CategoryTextNode
+        : base(1, new ConfigurationPageNode
         {
-            TextFlags = TextFlags.Ellipsis,
-            String = Loc.Get("GeneralHeading"),
-            Height = 18,
-        };
-        heading.Y = (ActionBarHeight - heading.Height) / 2.0f;
-        heading.AttachNode(this);
-
-        ContentNode.ItemSpacing = 10;
-        ContentNode.FitContents = true;
-
-        ContentNode.AddNode(
-        [new GeneralConfigurationNode(changeLanguage),
-            new DtrConfigurationNode(),
-            new CheckboxNode {
-                Size = new Vector2(300, 20),
-                IsVisible = true,
-                String = Loc.Get("GeneralDebugMode"),
-                IsChecked = config.DebugEnabled,
-                OnClick = isChecked =>
-                {
-                    config.DebugEnabled = isChecked;
-                }
-            }
-        ]);
-
-        RecalculateConfigurationLayout();
-    }
-
-    protected override void OnSizeChanged()
+            NodeFlags = NodeFlags.AnchorTop | NodeFlags.AnchorLeft
+                | NodeFlags.Visible | NodeFlags.Enabled | NodeFlags.EmitsEvents,
+            ItemSpacing = ConfigurationLayout.SectionSpacing,
+        }, Loc.Get("GeneralHeading"))
     {
-        using var layoutVisibility = new LayoutVisibilityScope(ContentNode);
-        var previousScrollPosition = ScrollBarNode.ScrollPosition;
-        ContentNode.FitWidth = true;
-        base.OnSizeChanged();
-
-        ConfigurationLayout.SetWidth(actionBar, Width);
-        ConfigurationLayout.SetWidth(heading, Math.Max(0, actionBar.AreaRemaining - 4.0f));
-        var viewportTop = Math.Min(ActionBarHeight, Height);
-        var viewportHeight = Height - viewportTop;
-        ClippingContentNode.Y = viewportTop;
-        ClippingContentNode.Height = viewportHeight;
-        ScrollingCollisionNode.Height = viewportHeight;
-        ScrollBarNode.Y = viewportTop;
-        ScrollBarNode.Height = viewportHeight;
-        ScrollBarNode.UpdateScrollParams();
-        ScrollBarNode.ScrollPosition = Math.Clamp(previousScrollPosition, 0, ScrollBarNode.ScrollMaxPosition);
-        RecalculateConfigurationLayout();
+        general = GeneralConfigurationNode.Build(changeLanguage);
+        ContentNode.AddNode([general, DtrConfigurationNode.Build(), BuildTroubleshooting()]);
     }
 
-    private void RecalculateConfigurationLayout()
+    private static IndentedListNode BuildTroubleshooting()
     {
-        ConfigurationNavigation.Apply(ContentNode, FirstContentNavIndex, TabBarNavIndex, TabBarNavIndex);
+        var config = System.Config.General;
+        var builder = new NodeBuilder<IndentedListNode>();
+        var list = builder.Build();
+        list.ItemSpacing = 2;
+
+        builder.CategoryLabel(Loc.Get("GeneralTroubleshooting"), out var heading);
+        heading.Height = 18;
+        heading.TextFlags = TextFlags.Ellipsis;
+        list.AddTab(1);
+
+        builder.Checkbox(Loc.Get("GeneralAllowParserCaptures"), config.DebugEnabled,
+            enabled => config.DebugEnabled = enabled, out var capture);
+        capture.TextTooltip = Loc.Get("GeneralParserCaptureHelp") + "\n\n/ntm debug capture start\n/ntm debug capture stop";
+
+        builder.HorizontalList(actions =>
+        {
+            actions.Build().ItemSpacing = 8;
+            actions.TextButton(Loc.Get("GeneralStartCapture"), CaptureActions.Start, out var start)
+                .TextButton(Loc.Get("GeneralStopCapture"), CaptureActions.Stop, out var stop)
+                .TextButton(Loc.Get("GeneralOpenCaptureFolder"), CaptureActions.OpenFolder, out var open);
+            start.Width = stop.Width = open.Width = 152;
+            start.IsEnabled = stop.IsEnabled = config.DebugEnabled;
+            capture.OnChecked += enabled => start.IsEnabled = stop.IsEnabled = enabled;
+        }, row => row.Height = ConfigurationLayout.ControlHeight);
+        return list;
     }
+
+    private protected override void UpdateContentVisibility() => general.UpdateParserVisibility();
 }

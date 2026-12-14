@@ -1,33 +1,39 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Net.WebSockets;
 using System.Threading;
 using System.Threading.Tasks;
 using Dalamud.Utility;
-using KamiToolKit.Classes;
-using KamiToolKit.Nodes;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.Core.Interfaces;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Components;
+using KamiToolKit.UI.Nodes.Layout;
 using NativeMeters.Clients;
 using NativeMeters.Configuration;
 using NativeMeters.Localization;
 using NativeMeters.Models;
-using NativeMeters.Nodes.Input;
 using NativeMeters.Services;
 using static NativeMeters.Nodes.Configuration.Setup.SetupControls;
 
 namespace NativeMeters.Nodes.Configuration.Setup;
 
-internal sealed class SetupConnectionNode : TabbedVerticalListNode
+internal sealed class SetupConnectionNode : IndentedListNode, IConfigurationNavigationNode
 {
     private const int StatusPollIntervalMs = 750;
     private const int ProbeTimeoutSeconds = 4;
-    private readonly TabbedVerticalListNode act;
-    private readonly TabbedVerticalListNode iinact;
-    private readonly TabbedVerticalListNode local;
-    private readonly TextNode iinactInstall;
-    private readonly LabeledTextButtonNode status;
-    private readonly CheckboxRowNode bypassCheck;
-    private readonly Action changed;
+    private IndentedListNode act = null!;
+    private IndentedListNode iinact = null!;
+    private IndentedListNode local = null!;
+    private TextNode iinactInstall = null!;
+    private TextNode status = null!;
+    private HorizontalListNode statusRow = null!;
+    private CheckboxNode bypassCheck = null!;
+    private Action changed = null!;
     private CancellationTokenSource? probeCancellation;
     private Task<bool>? probe;
     private bool? probeResult;
@@ -35,19 +41,56 @@ internal sealed class SetupConnectionNode : TabbedVerticalListNode
     private long lastStatusUpdate;
 
     public ConnectionType Source { get; private set; }
-    public string WebSocketUrl { get; private set; }
+    public string WebSocketUrl { get; private set; } = ConnectionSettings.DefaultWebSocketUrl;
     public bool CanContinue { get; private set; }
 
-    public SetupConnectionNode(float width, ConnectionSettings settings, Action changed)
+    public static SetupConnectionNode Build(float width, ConnectionSettings settings, Action changed)
     {
-        this.changed = changed;
-        Width = width;
-        FitWidth = true;
-        ItemSpacing = Spacing;
-        TabSize = Indent;
-        Source = Enum.IsDefined(settings.SelectedConnectionType) ? settings.SelectedConnectionType : ConnectionType.WebSocket;
-        WebSocketUrl = settings.WebSocketUrl ?? ConnectionSettings.DefaultWebSocketUrl;
+        var builder = PageBuilder<SetupConnectionNode>(width, 1);
+        var page = builder.Build();
+        page.changed = changed;
+        page.Source = Enum.IsDefined(settings.SelectedConnectionType)
+            ? settings.SelectedConnectionType : ConnectionType.WebSocket;
+        page.WebSocketUrl = settings.WebSocketUrl ?? ConnectionSettings.DefaultWebSocketUrl;
 
+        var sectionWidth = width - Indent - Spacing;
+        page.act = page.BuildAct(sectionWidth);
+        page.iinact = page.BuildIinact(sectionWidth);
+        var local = PageBuilder<IndentedListNode>(sectionWidth);
+        local.Text(Loc.Get("SetupLocalIntro"), ConfigureText)
+            .Text(Loc.Get("SetupLocalDifferences"), ConfigureText)
+            .Text(Loc.Get("SetupLocalNoLogs"), ConfigureText);
+        page.local = local.Build();
+
+        builder.AddNode(page.BuildSources())
+            .Spacer(5)
+            .AddNode(page.act)
+            .AddNode(page.iinact)
+            .AddNode(page.local)
+            .Spacer(5)
+            .HorizontalList(row =>
+            {
+                row.Text(Loc.Get("SetupUnchecked"), out page.status, ConfigureText)
+                    .Spacer(8)
+                    .TextButton(Loc.Get("SetupCheckConnection"), page.CheckConnection, button => button.Width = 180);
+                page.status.Width = 272;
+            }, out page.statusRow, row => row.Height = ConfigurationLayout.ControlHeight)
+            .Checkbox(Loc.Get("SetupContinueOffline"), false, value =>
+            {
+                page.bypass = value;
+                page.RefreshStatus();
+            }, out page.bypassCheck);
+        page.UpdateSource();
+        return page;
+    }
+
+    public override IEnumerable<NodeBase> NavigationChildren => Nodes.Where(node => node.IsVisible);
+
+    public IEnumerable<INavigationTarget> GetNavigationTargets()
+        => GetNavigationTargets(NavigationEdge.Left).OfType<ComponentNode>();
+
+    private RadioButtonGroupNode BuildSources()
+    {
         (ConnectionType Type, string Label)[] sources =
         [
             (ConnectionType.WebSocket, "ACT"),
@@ -58,61 +101,36 @@ internal sealed class SetupConnectionNode : TabbedVerticalListNode
         foreach (var (type, label) in sources)
             radios.AddButton(label, () => Select(type));
         radios.SelectedOption = sources.First(entry => entry.Type == Source).Label;
-        AddNode(1, radios);
-        AddDummy(5);
-
-        act = Page(width - Indent - Spacing);
-        act.AddNode([
-            Line(Loc.Get("SetupActIntro")),
-            Line(Loc.Get("SetupActServer")),
-            Line(Loc.Get("SetupActStart")),
-            new LabeledTextInputNode
-            {
-                LabelText = Loc.Get("SetupWebSocket"),
-                Text = WebSocketUrl,
-                OnInputReceived = text => ChangeUrl(text.ToString()),
-                OnInputComplete = text => ChangeUrl(text.ToString()),
-            },
-            Guide(Loc.Get("SetupActGuide"), "https://overlayplugin.github.io/docs/setup/"),
-        ]);
-        iinact = Page(width - Indent - Spacing);
-        iinactInstall = Line(Loc.Get("SetupIinactChecking"));
-        iinact.AddNode([
-            Line(Loc.Get("SetupIinactIntro")),
-            iinactInstall,
-            Guide(Loc.Get("SetupIinactInstall"), "https://www.iinact.com/installation/"),
-        ]);
-        local = Page(width - Indent - Spacing);
-        local.AddNode([
-            Line(Loc.Get("SetupLocalIntro")),
-            Line(Loc.Get("SetupLocalDifferences")),
-            Line(Loc.Get("SetupLocalNoLogs")),
-        ]);
-        AddNode(1, [act, iinact, local]);
-        AddDummy(5);
-        status = new LabeledTextButtonNode
-        {
-            LabelWidth = 272,
-            LabelText = Loc.Get("SetupUnchecked"),
-            ButtonText = Loc.Get("SetupCheckConnection"),
-            OnClick = CheckConnection,
-        };
-        bypassCheck = Check(Loc.Get("SetupContinueOffline"), false, value =>
-        {
-            bypass = value;
-            RefreshStatus();
-        });
-        AddNode(1, [status, bypassCheck]);
-        UpdateSource();
+        return radios;
     }
 
-    private static HorizontalListNode Guide(string label, string url)
-        => new()
-        {
-            Height = 26,
-            FitHeight = true,
-            InitialNodes = [new TextButtonNode { Width = 152, String = label, OnClick = () => Util.OpenLink(url) }],
-        };
+    private IndentedListNode BuildAct(float width)
+    {
+        var url = ConfigurationRowNode.Create(Loc.Get("SetupWebSocket"), height: ConfigurationLayout.TextInputHeight);
+        url.InputText(text => ChangeUrl(text.ToString()), WebSocketUrl,
+            input => input.OnInputComplete = text => ChangeUrl(text.ToString()));
+
+        var builder = PageBuilder<IndentedListNode>(width);
+        builder.Text(Loc.Get("SetupActIntro"), ConfigureText)
+            .Text(Loc.Get("SetupActServer"), ConfigureText)
+            .Text(Loc.Get("SetupActStart"), ConfigureText)
+            .AddNode(url.Build())
+            .HorizontalList(row => row.TextButton(Loc.Get("SetupActGuide"),
+                () => Util.OpenLink("https://overlayplugin.github.io/docs/setup/"), button => button.Width = 152),
+                row => row.Height = ConfigurationLayout.ControlHeight);
+        return builder.Build();
+    }
+
+    private IndentedListNode BuildIinact(float width)
+    {
+        var builder = PageBuilder<IndentedListNode>(width);
+        builder.Text(Loc.Get("SetupIinactIntro"), ConfigureText)
+            .Text(Loc.Get("SetupIinactChecking"), out iinactInstall, ConfigureText)
+            .HorizontalList(row => row.TextButton(Loc.Get("SetupIinactInstall"),
+                () => Util.OpenLink("https://www.iinact.com/installation/"), button => button.Width = 152),
+                row => row.Height = ConfigurationLayout.ControlHeight);
+        return builder.Build();
+    }
 
     private void Select(ConnectionType type)
     {
@@ -136,7 +154,7 @@ internal sealed class SetupConnectionNode : TabbedVerticalListNode
         CancelProbe();
         probeResult = null;
         bypass = false;
-        bypassCheck.IsChecked = false;
+        bypassCheck.SetValueSilent(false);
     }
 
     private void UpdateSource()
@@ -144,8 +162,8 @@ internal sealed class SetupConnectionNode : TabbedVerticalListNode
         act.IsVisible = Source == ConnectionType.WebSocket;
         iinact.IsVisible = Source == ConnectionType.IINACTIPC;
         local.IsVisible = Source == ConnectionType.Internal;
-        status.IsVisible = bypassCheck.IsVisible = !local.IsVisible;
-        RecalculateLayout();
+        statusRow.IsVisible = bypassCheck.IsVisible = !local.IsVisible;
+        UpdateLayout();
         RefreshStatus();
     }
 
@@ -199,10 +217,11 @@ internal sealed class SetupConnectionNode : TabbedVerticalListNode
             _ when probeResult == false => Loc.Get("SetupActUnavailable"),
             _ => Loc.Get("SetupUnchecked"),
         };
-        if (status.LabelText.ToString() != label)
+        if (ready) label += " ✓";
+        if (status.String.ToString() != label)
         {
-            status.LabelText = label;
-            status.LabelTextColor = ColorHelper.GetColor(ready ? 46u : !valid || probeResult == false ? 14u : 8u);
+            status.String = label;
+            status.TextColor = ColorHelper.GetColor(!valid || probeResult == false && !ready ? 14u : 8u);
         }
 
         if (Source == ConnectionType.IINACTIPC)

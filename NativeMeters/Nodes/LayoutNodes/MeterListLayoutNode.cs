@@ -4,9 +4,11 @@ using System.Linq;
 using System.Numerics;
 using System.Threading;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Enums;
-using KamiToolKit.Nodes;
-using KamiToolKit.UiOverlay;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Components;
+using KamiToolKit.UI.Nodes.Layout;
+using KamiToolKit.UI.Overlays.UiOverlay;
 using NativeMeters.Configuration;
 using NativeMeters.Extensions;
 using NativeMeters.Localization;
@@ -18,9 +20,9 @@ namespace NativeMeters.Nodes.LayoutNodes;
 
 public sealed class MeterListLayoutNode : OverlayNode
 {
-    private const float EditMargin = 16;
+    internal const float EditMargin = 16;
     private const float LockButtonGap = 2;
-    private static readonly Vector2 LockButtonSize = new(64, 24);
+    internal static readonly Vector2 LockButtonSize = new(64, 24);
 
     public override OverlayLayer OverlayLayer => OverlayLayer.BehindUserInterface;
     public override bool HideWithNativeUi => System.Config.Visibility.HideWithNativeUi;
@@ -48,6 +50,7 @@ public sealed class MeterListLayoutNode : OverlayNode
         }
     }
 
+    private PreviewTarget? Preview => MeterSettings == null ? null : System.OverlayManager.GetPreview(MeterSettings);
     private IMeterService? hookedService;
     private Encounter? placementEncounter;
     private MeterPlacementSession? placement;
@@ -137,10 +140,11 @@ public sealed class MeterListLayoutNode : OverlayNode
 
     public void SubscribeToCombatDataUpdates()
     {
+        var source = Preview?.Source ?? System.ActiveMeterService;
         if (hookedService != null)
             hookedService.CombatDataUpdated -= OnCombatDataUpdated;
 
-        hookedService = System.ActiveMeterService;
+        hookedService = source;
         hookedService.CombatDataUpdated += OnCombatDataUpdated;
         Interlocked.Exchange(ref rowsDirty, 1);
     }
@@ -221,7 +225,7 @@ public sealed class MeterListLayoutNode : OverlayNode
             listNode = new ListNode<CombatantRowData, MeterRowListItemNode> {
                 ItemSpacing = MeterSettings.RowSpacing,
                 AutoResetScroll = false,
-                OptionsList = [],
+                Options = [],
             };
 
             MeterRowListItemNode.PrebuildSettings = null;
@@ -247,7 +251,11 @@ public sealed class MeterListLayoutNode : OverlayNode
 
     protected override void OnUpdate()
     {
-        if (MeterSettings == null) return;
+        if (isDisposing || MeterSettings == null) return;
+
+        var preview = Preview;
+        var source = preview?.Source ?? System.ActiveMeterService;
+        if (hookedService != source) SubscribeToCombatDataUpdates();
 
         if (!isAttached)
         {
@@ -265,9 +273,9 @@ public sealed class MeterListLayoutNode : OverlayNode
         }
 
         if (!isPreWarmed) return;
-        bool hasActiveData = System.ActiveMeterService.HasCombatData();
+        bool hasActiveData = source.HasCombatData();
         bool canMove = placement != null || !MeterSettings.IsLocked;
-        bool isEditing = canMove || System.Config.General.PreviewEnabled;
+        bool isEditing = canMove || source is TestMeterService;
         bool hiddenByVisibility = !isEditing && VisibilityEvaluator.ShouldHide();
         IsVisible = MeterSettings.IsEnabled && !hiddenByVisibility && (hasActiveData || isEditing || MeterSettings.IsCollapsed);
         if (Volatile.Read(ref rowsDirty) != 0 || lastRowState != GetRowState()) RebuildList();
@@ -285,6 +293,7 @@ public sealed class MeterListLayoutNode : OverlayNode
         Scale = new Vector2(scaleFactor);
         UpdateEditMode(IsVisible && canMove && (NodeFlags & NodeFlags.Visible) != 0, !MeterSettings.IsCollapsed);
         UpdateLockButton();
+        preview?.Controls.Show(ScreenPosition, Vector2.Max(Size, Vector2.One), scaleFactor, canMove);
         if (!IsVisible) return;
 
         float headerH = MeterSettings.HeaderEnabled ? MeterSettings.HeaderHeight : 0;
@@ -302,6 +311,7 @@ public sealed class MeterListLayoutNode : OverlayNode
             if (backgroundNode.Size != Size) backgroundNode.Size = Size;
         }
 
+        var encounter = placementEncounter ?? source.GetEncounter();
         if (headerContainer != null)
         {
             headerContainer.IsVisible = MeterSettings.HeaderEnabled;
@@ -309,7 +319,7 @@ public sealed class MeterListLayoutNode : OverlayNode
             if (headerContainer.Size != headerSize) headerContainer.Size = headerSize;
             headerContainer.Position = new Vector2(contentInset,
                 MeterSettings.IsCollapsed && !compact ? 0 : contentInset);
-            if (headerContainer.IsVisible) headerContainer.Update(placementEncounter);
+            if (headerContainer.IsVisible) headerContainer.Update(encounter);
         }
 
         if (footerContainer != null)
@@ -318,7 +328,7 @@ public sealed class MeterListLayoutNode : OverlayNode
             var footerSize = new Vector2(contentWidth, footerH);
             if (footerContainer.Size != footerSize) footerContainer.Size = footerSize;
             footerContainer.Position = new Vector2(contentInset, Height - footerH - contentInset);
-            if (footerContainer.IsVisible) footerContainer.Update(placementEncounter);
+            if (footerContainer.IsVisible) footerContainer.Update(encounter);
         }
 
         var rowOrigin = new Vector2(contentInset, headerH + contentInset);
@@ -466,7 +476,7 @@ public sealed class MeterListLayoutNode : OverlayNode
         if (MeterSettings == null || listNode == null) return;
 
         var showScrollbar = MeterSettings.ShowScrollbar && !MeterSettings.IsClickthrough
-            && listNode.OptionNodes.Count > 0 && listNode.OptionsList.Count > listNode.OptionNodes.Count;
+            && listNode.OptionNodes.Count > 0 && listNode.Options.Count > listNode.OptionNodes.Count;
         listNode.ScrollBarNode.IsVisible = showScrollbar;
 
         var rowWidth = Math.Max(0, listNode.Width - (showScrollbar ? 16.0f : 0.0f));
@@ -518,16 +528,21 @@ public sealed class MeterListLayoutNode : OverlayNode
 
         Interlocked.Exchange(ref rowsDirty, 0);
 
-        var hasCombat = System.ActiveMeterService.HasCombatData();
+        var source = hookedService ?? System.ActiveMeterService;
+        var hasCombat = source.HasCombatData();
         var localSample = !hasCombat ? placement?.Sample : null;
-        var combatants = hasCombat
-            ? System.ActiveMeterService.GetCombatants().ToList()
-            : localSample != null ? new List<Combatant>(localSample.Members)
-                : FakeCombatantFactory.CreateFixedCombatants(MeterSettings.MaxCombatants);
+        List<Combatant> combatants;
+        if (hasCombat) combatants = source.GetCombatants().ToList();
+        else if (localSample != null) combatants = new List<Combatant>(localSample.Members);
+        else if (Preview?.Mode == PreviewMode.Live) combatants = [];
+        else combatants = FakeCombatantFactory.CreateFixedCombatants(MeterSettings.MaxCombatants);
 
         placementEncounter = localSample?.Encounter;
-        var rows = MeterRowBuilder.Build(combatants, MeterSettings, !hasCombat || System.Config.General.PreviewEnabled,
-            localSample != null ? placement!.GetSampleMaximum : null);
+        Func<Func<Combatant, double>, double>? maximum = null;
+        if (localSample != null) maximum = placement!.GetSampleMaximum;
+        else if (source != System.ActiveMeterService) maximum = source.GetMaxCombatantStat;
+
+        var rows = MeterRowBuilder.Build(combatants, MeterSettings, !hasCombat || source is TestMeterService, maximum);
         cachedOptionsList = rows.Expanded;
         selfOptionsList = rows.Self;
         lastRowState = GetRowState();
@@ -541,9 +556,9 @@ public sealed class MeterListLayoutNode : OverlayNode
         if (MeterSettings == null || listNode == null || cachedOptionsList == null) return;
         var rows = MeterSettings.IsCollapsed && MeterSettings.KeepSelfVisibleWhenCollapsed
             ? selfOptionsList : cachedOptionsList;
-        if (ReferenceEquals(listNode.OptionsList, rows)) return;
-        var resetScroll = listNode.OptionsList.Count > rows.Count;
-        listNode.OptionsList = rows;
+        if (ReferenceEquals(listNode.Options, rows)) return;
+        var resetScroll = listNode.Options.Count > rows.Count;
+        listNode.Options = rows;
         if (resetScroll) listNode.ResetScroll();
         UpdateScrollbarLayout();
     }
@@ -551,6 +566,7 @@ public sealed class MeterListLayoutNode : OverlayNode
     public void OnDispose()
     {
         isDisposing = true;
+        Preview?.Controls.Hide();
         StopEditing();
         if (hookedService != null)
         {

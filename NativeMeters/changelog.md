@@ -1,3 +1,15 @@
+# 1.1.0.2
+
+- Reworked the config, setup wizard and Detailed Breakdown.
+- Moved Preview to the top of the config window. Closing the preview window turns it off.
+- Added Live, Static and Moving preview options for each meter and the Party List.
+- Added an optional Party List button.
+- Added an option to open the context menu by clicking the Party List meter text.
+- Visibility settings now also apply to the Party List meter.
+- Improved controller navigability in the configuration.
+- Fixed closing the color picker with X sometimes keeping the preview color.
+- Replaced Debug Mode with a Troubleshooting section.
+
 # 1.1.0.1
 
 - Added more bars, Stock Colors, and the AngelStyle preset.

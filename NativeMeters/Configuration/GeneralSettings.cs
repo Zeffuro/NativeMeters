@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Numerics;
+using System.Text.Json.Serialization;
 using NativeMeters.Models;
 
 namespace NativeMeters.Configuration;
@@ -9,6 +10,7 @@ public class GeneralSettings
     public string? UiLanguage { get; set; }
     public bool DebugEnabled { get; set; } = false;
     public bool IsEnabled { get; set; } = true;
+    [JsonIgnore]
     public bool PreviewEnabled { get; set; }
     public bool ReplaceYou { get; set; } = false;
     public bool PrivacyMode { get; set; } = false;

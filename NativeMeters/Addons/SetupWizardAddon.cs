@@ -1,8 +1,12 @@
 using System;
 using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.BaseTypes;
-using KamiToolKit.Nodes;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Components;
+using KamiToolKit.UI.Nodes.Layout;
 using NativeMeters.Configuration;
 using NativeMeters.Configuration.Persistence;
 using NativeMeters.Extensions;
@@ -19,13 +23,11 @@ internal sealed class SetupWizardAddon : NativeAddon
 {
     private enum Step { Connection, Display, Meter, Options }
 
-    private const float HeadingHeight = 24;
-    private const float HeadingGap = 10;
     private const float FooterButtonGap = 8;
     private const int PageNavStart = 16;
     private const int PageNavSpacing = 48;
 
-    private readonly TabbedVerticalListNode?[] pages = new TabbedVerticalListNode[Enum.GetValues<Step>().Length];
+    private readonly IndentedListNode?[] pages = new IndentedListNode[Enum.GetValues<Step>().Length];
     private SystemConfiguration? config;
     private SetupSampleFight? sample;
     private bool firstSetup;
@@ -34,9 +36,10 @@ internal sealed class SetupWizardAddon : NativeAddon
     private Step current;
     private SetupConnectionNode connection = null!;
     private SetupMeterNode? meterEditor;
-    private CategoryTextNode heading = null!;
+    private VerticalListNode body = null!;
+    private HorizontalListNode footer = null!;
     private TextButtonNode back = null!, next = null!, cancel = null!;
-    private TabbedVerticalListNode meterExtras = null!;
+    private IndentedListNode meterExtras = null!;
     private TextNode noMeterHelp = null!;
 
     public void OpenForSetup()
@@ -49,7 +52,6 @@ internal sealed class SetupWizardAddon : NativeAddon
 
     protected override unsafe void OnSetup(AtkUnitBase* addon, Span<AtkValue> values)
     {
-        this.SetLocalizedTitle("WindowSetup");
         ResetDraft(System.Config);
         BuildWindow();
         ShowPage(Step.Connection);
@@ -73,38 +75,38 @@ internal sealed class SetupWizardAddon : NativeAddon
     {
         var start = ContentStartPosition + new Vector2(DialogInset);
         var width = ContentSize.X - DialogInset * 2;
-        var buttonY = ContentStartPosition.Y + ContentSize.Y - FooterInset;
-        heading = Section("");
-        heading.Position = start;
-        heading.Size = new Vector2(width, HeadingHeight);
-        heading.AttachNode(this);
-
-        cancel = AddButton(firstSetup ? Loc.Get("SetupSkip") : Loc.Get("SetupCancel"), 1, start.X, Cancel);
-        back = AddButton(Loc.Get("SetupBack"), 2, start.X + width - ButtonWidth * 2 - FooterButtonGap, Back);
-        next = AddButton(Loc.Get("SetupNext"), 3, start.X + width - ButtonWidth, Next);
-
-        TextButtonNode AddButton(string text, int navIndex, float x, Action click)
+        var height = ContentSize.Y - DialogInset - FooterInset + ConfigurationLayout.ControlHeight;
+        NativeUiBuilder.Create(new Vector2(width, height), start, builder =>
         {
-            var button = FooterButton(text, navIndex, ButtonWidth, click);
-            button.Position = new Vector2(x, buttonY);
-            button.AttachNode(this);
-            return button;
-        }
+            builder.VerticalList(_ => { }, out body)
+                .Spacer(FooterClearance)
+                .HorizontalList(row => row
+                    .TextButton(Loc.Get(firstSetup ? "SetupSkip" : "SetupCancel"), Cancel, out cancel,
+                        button => button.Width = ButtonWidth)
+                    .AddNode(new HorizontalListNode())
+                    .TextButton(Loc.Get("SetupBack"), Back, out back, button => button.Width = ButtonWidth)
+                    .Spacer(FooterButtonGap)
+                    .TextButton(Loc.Get("SetupNext"), Next, out next, button => button.Width = ButtonWidth),
+                    out footer, row =>
+                    {
+                        row.LayoutFill = LayoutFill.Disabled;
+                        row.Height = ConfigurationLayout.ControlHeight;
+                    });
+        }).AttachNode(this);
     }
 
-    private TabbedVerticalListNode BuildPage(Step step, SystemConfiguration settings)
+    private IndentedListNode BuildPage(Step step, SystemConfiguration settings)
     {
-        var start = heading.Position + new Vector2(0, heading.Height + HeadingGap);
-        var width = heading.Width;
         var page = step switch
         {
-            Step.Connection => connection = new SetupConnectionNode(width, settings.ConnectionSettings, RefreshNavigation),
-            Step.Display => BuildDisplay(width, sample ??= new SetupSampleFight(), settings),
-            Step.Meter => meterEditor = new SetupMeterNode(width, cancel.Y - start.Y - FooterClearance, sample ??= new SetupSampleFight(), RefreshNavigation),
-            _ => BuildOptions(width),
+            Step.Connection => connection = SetupConnectionNode.Build(body.Width,
+                settings.ConnectionSettings, RefreshNavigation),
+            Step.Display => BuildDisplay(body.Width, sample ??= new SetupSampleFight(), settings),
+            Step.Meter => meterEditor = SetupMeterNode.Build(body.Width, body.Height,
+                sample ??= new SetupSampleFight(), RefreshNavigation),
+            _ => BuildOptions(body.Width),
         };
-        page.Position = start;
-        page.AttachNode(this);
+        body.AddNode(page);
         return page;
     }
 
@@ -128,66 +130,68 @@ internal sealed class SetupWizardAddon : NativeAddon
         sample = null;
         meterEditor = null;
         connection = null!;
-        heading = null!;
+        body = null!;
+        footer = null!;
         meterExtras = null!;
         noMeterHelp = null!;
         back = next = cancel = null!;
     }
 
-    private TabbedVerticalListNode BuildDisplay(float width, SetupSampleFight sample, SystemConfiguration settings)
+    private IndentedListNode BuildDisplay(float width, SetupSampleFight sample, SystemConfiguration settings)
     {
-        var page = Page(width);
+        var builder = PageBuilder<IndentedListNode>(width, 1);
+        var page = builder.Build();
         var previewWidth = width - page.TabSize * 2 - page.ItemSpacing;
         var format = settings.DtrSettings.FormatString;
         var dtrPreview = SetupHudPreview.ServerInfo(sample, format, personalDps, previewWidth);
-        var personalCheck = Check(Loc.Get("SetupPersonalDps"), personalDps, value =>
+        CheckboxNode personalCheck = null!;
+
+        builder.Checkbox(Loc.Get("SetupAddMeter"), addMeter, value => addMeter = value);
+        page.AddTab(1);
+        builder.Text(Loc.Get("SetupAddMeterHelp"), ConfigureText).Spacer(5);
+        page.SubtractTab(1);
+        builder.Checkbox(Loc.Get("SetupPartyListDps"), partyList, value => partyList = value)
+            .Spacer(5)
+            .Checkbox(Loc.Get("SetupServerDps"), dtr, value =>
+            {
+                dtr = value;
+                personalCheck.IsVisible = dtrPreview.IsVisible = value;
+                page.UpdateLayout();
+                RefreshNavigation();
+            });
+        page.AddTab(1);
+        builder.Checkbox(Loc.Get("SetupPersonalDps"), personalDps, value =>
         {
             personalDps = value;
             dtrPreview.String = SetupHudPreview.FormatServerInfo(sample, format, value);
-        });
+        }, out personalCheck);
         personalCheck.TextTooltip = Loc.Get("SetupPersonalDpsHelp");
-        personalCheck.IsVisible = dtr;
-        dtrPreview.IsVisible = dtr;
-
-        page.AddNode(1, Check(Loc.Get("SetupAddMeter"), addMeter, value => addMeter = value));
-        page.AddNode(2, Line(Loc.Get("SetupAddMeterHelp")));
-        page.AddDummy(5);
-        page.AddNode(1, Check(Loc.Get("SetupPartyListDps"), partyList, value => partyList = value));
-        page.AddDummy(5);
-        page.AddNode(1, Check(Loc.Get("SetupServerDps"), dtr, value =>
-        {
-            dtr = value;
-            personalCheck.IsVisible = value;
-            dtrPreview.IsVisible = value;
-            page.RecalculateLayout();
-            RefreshNavigation();
-        }));
-        page.AddNode(2, [personalCheck, dtrPreview]);
+        personalCheck.IsVisible = dtrPreview.IsVisible = dtr;
+        builder.AddNode(dtrPreview);
         return page;
     }
 
-    private TabbedVerticalListNode BuildOptions(float width)
+    private IndentedListNode BuildOptions(float width)
     {
-        var page = Page(width);
-        page.AddNode(1, [
-            Check(Loc.Get("SetupReplaceYou"), replaceYou, value => replaceYou = value),
-            Check(Loc.Get("SetupPrivacy"), privacy, value => privacy = value),
-        ]);
-        page.AddDummy(10);
+        var builder = PageBuilder<IndentedListNode>(width, 1);
+        var page = builder.Build();
+        builder.Checkbox(Loc.Get("SetupReplaceYou"), replaceYou, value => replaceYou = value)
+            .Checkbox(Loc.Get("SetupPrivacy"), privacy, value => privacy = value)
+            .Spacer(10);
 
-        meterExtras = Page(width);
-        meterExtras.AddNode(Section(Loc.Get("SetupStandalone")));
-        var clickthroughCheck = Check(Loc.Get("SetupClickthrough"), clickthrough, value => clickthrough = value);
-        clickthroughCheck.TextTooltip = Loc.Get("SetupClickthroughHelp");
-        meterExtras.AddNode(1, clickthroughCheck);
-        meterExtras.AddDummy(6);
-        meterExtras.AddNode(1, [
-            Line(Loc.Get("SetupTryDummy")),
-            Line(Loc.Get("SetupUnlockHelp")),
-        ]);
-        page.AddNode(meterExtras);
-        noMeterHelp = Line(Loc.Get("SetupSettingsHelp"));
-        page.AddNode(1, noMeterHelp);
+        var extras = PageBuilder<IndentedListNode>(width - Spacing);
+        meterExtras = extras.Build();
+        extras.CategoryLabel(Loc.Get("SetupStandalone"), label => label.TextFlags = TextFlags.Ellipsis);
+        meterExtras.AddTab(1);
+        extras.Checkbox(Loc.Get("SetupClickthrough"), clickthrough, value => clickthrough = value,
+                node => node.TextTooltip = Loc.Get("SetupClickthroughHelp"))
+            .Spacer(6)
+            .Text(Loc.Get("SetupTryDummy"), ConfigureText)
+            .Text(Loc.Get("SetupUnlockHelp"), ConfigureText);
+        page.SubtractTab(1);
+        builder.AddNode(meterExtras);
+        page.AddTab(1);
+        builder.Text(Loc.Get("SetupSettingsHelp"), out noMeterHelp, ConfigureText);
         return page;
     }
 
@@ -200,18 +204,17 @@ internal sealed class SetupWizardAddon : NativeAddon
         foreach (var page in pages)
             if (page != null) page.IsVisible = page == active;
 
-        heading.String = step switch
+        var (title, subtitle) = Loc.GetWindowHeader(step switch
         {
-            Step.Connection => Loc.Get("SetupChooseParser"),
-            Step.Display => Loc.Get("SetupChooseDisplay"),
-            Step.Meter => Loc.Get("SetupEditMeter"),
-            _ => Loc.Get("SetupExtras"),
-        };
+            Step.Connection => "SetupChooseParser",
+            Step.Display => "SetupChooseDisplay",
+            Step.Meter => "SetupEditMeter",
+            _ => "SetupExtras",
+        });
+        Title = title;
+        Subtitle = subtitle ?? "NativeMeters";
+
         back.IsVisible = step != Step.Connection;
-        cancel.NavRight = back.IsVisible ? 2 : 3;
-        back.NavLeft = 1;
-        back.NavRight = 3;
-        next.NavLeft = back.IsVisible ? 2 : 1;
         next.String = step == Step.Options ? Loc.Get("SetupFinish") : Loc.Get("SetupNext");
 
         if (step == Step.Options)
@@ -220,7 +223,9 @@ internal sealed class SetupWizardAddon : NativeAddon
             noMeterHelp.IsVisible = !addMeter;
         }
 
-        active.RecalculateLayout();
+        active.UpdateLayout();
+        body.UpdateLayout();
+        footer.UpdateLayout();
         RefreshNavigation();
     }
 
@@ -235,12 +240,19 @@ internal sealed class SetupWizardAddon : NativeAddon
         };
         next.IsEnabled = enabled;
         var start = PageNavStart + (int)current * PageNavSpacing;
-        var footer = enabled ? 3 : back.IsVisible ? 2 : 1;
+        var footerIndex = enabled ? 3 : back.IsVisible ? 2 : 1;
         var end = active is SetupMeterNode editor
-            ? editor.ApplyNavigation(start, footer)
-            : ConfigurationNavigation.Apply(active, start, footer, footer);
-        cancel.NavUp = back.NavUp = next.NavUp = end > start ? end - 1 : 0;
-        cancel.NavDown = back.NavDown = next.NavDown = end > start ? start : 0;
+            ? editor.ApplyNavigation(start, footerIndex)
+            : ConfigurationNavigation.Apply(active, start, footerIndex, footerIndex);
+        cancel.NavIndex = 1;
+        back.NavIndex = 2;
+        next.NavIndex = 3;
+        cancel.NavRight = (byte)(back.IsVisible ? 2 : enabled ? 3 : 0);
+        back.NavLeft = 1;
+        back.NavRight = (byte)(enabled ? 3 : 0);
+        next.NavLeft = (byte)(back.IsVisible ? 2 : 1);
+        cancel.NavUp = back.NavUp = next.NavUp = (byte)(end > start ? end - 1 : 0);
+        cancel.NavDown = back.NavDown = next.NavDown = (byte)(end > start ? start : 0);
     }
 
     private void Back()

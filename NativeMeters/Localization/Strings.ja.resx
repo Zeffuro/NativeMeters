@@ -322,11 +322,10 @@
   <data name="ConnectionParserWarning" xml:space="preserve">
     <value>内蔵パーサー（試験機能）
 
-• 継続ダメージ・継続回復は推定値です。
-  ACT/IINACTとの差は約5～10%です。
-• 継続ダメージの発生元は付与中のステータスから推定します。
-  パーティ内で複数のDoTが重なると誤差が生じます。
-正確な計測にはACT/IINACTを使用してください。</value>
+複数の継続ダメージが重なる場合、
+各プレイヤーのダメージ配分は推定値です。
+継続回復の付与者が不明な場合は、
+自己回復として集計します。</value>
   </data>
   <data name="ConnectionReconnect" xml:space="preserve">
     <value>再接続</value>
@@ -598,6 +597,18 @@
   <data name="Enum_ParseFilter_Self" xml:space="preserve">
     <value>自分（ペットを含む）</value>
   </data>
+  <data name="Enum_PartyListMenuIcon_Bubble" xml:space="preserve">
+    <value>感嘆符の吹き出し</value>
+  </data>
+  <data name="Enum_PartyListMenuIcon_Cog" xml:space="preserve">
+    <value>歯車</value>
+  </data>
+  <data name="Enum_PartyListMenuSide_Left" xml:space="preserve">
+    <value>左</value>
+  </data>
+  <data name="Enum_PartyListMenuSide_Right" xml:space="preserve">
+    <value>右</value>
+  </data>
   <data name="Enum_PartyListMeterAnchor_HpBar" xml:space="preserve">
     <value>HPゲージ</value>
   </data>
@@ -721,17 +732,20 @@
   <data name="Enum_TextFlags_WordWrap" xml:space="preserve">
     <value>単語の折り返し</value>
   </data>
+  <data name="GeneralAllowParserCaptures" xml:space="preserve">
+    <value>パーサーの記録を許可する</value>
+  </data>
   <data name="GeneralBreakdownParser" xml:space="preserve">
     <value>ACT/IINACT使用時も内蔵解析で詳細を表示</value>
+  </data>
+  <data name="GeneralCaptureFolderFailed" xml:space="preserve">
+    <value>記録フォルダーを開けませんでした：{0}</value>
   </data>
   <data name="GeneralClearAct" xml:space="preserve">
     <value>メーターのクリア時にACTもクリア</value>
   </data>
   <data name="GeneralClearMeter" xml:space="preserve">
     <value>メーターをクリア</value>
-  </data>
-  <data name="GeneralDebugMode" xml:space="preserve">
-    <value>デバッグモード</value>
   </data>
   <data name="GeneralEnabled" xml:space="preserve">
     <value>有効</value>
@@ -767,6 +781,15 @@
   <data name="GeneralLanguageGame" xml:space="preserve">
     <value>ゲームの言語を使う</value>
   </data>
+  <data name="GeneralOpenCaptureFolder" xml:space="preserve">
+    <value>フォルダーを開く</value>
+  </data>
+  <data name="GeneralParserCaptureHelp" xml:space="preserve">
+    <value>記録には内部パーサーの動作が必要です。
+下のボタンまたはコマンドで記録を開始・停止できます。
+プライバシーモードでも、戦闘イベント、キャラクター名、ID が
+ローカルファイルに記録されます。</value>
+  </data>
   <data name="GeneralPreview" xml:space="preserve">
     <value>プレビュー</value>
   </data>
@@ -786,8 +809,17 @@
     <value>設定をリセット
 （長押しで確定）</value>
   </data>
+  <data name="GeneralStartCapture" xml:space="preserve">
+    <value>記録を開始</value>
+  </data>
+  <data name="GeneralStopCapture" xml:space="preserve">
+    <value>記録を停止</value>
+  </data>
   <data name="GeneralSwitchLive" xml:space="preserve">
     <value>戦闘開始時に現在の戦闘へ切り替える</value>
+  </data>
+  <data name="GeneralTroubleshooting" xml:space="preserve">
+    <value>トラブルシューティング</value>
   </data>
   <data name="HudDisconnected" xml:space="preserve">
     <value>ACT / IINACTに接続していません</value>
@@ -1224,6 +1256,24 @@
   <data name="PartyListMemberText" xml:space="preserve">
     <value>メンバーの表示テキスト</value>
   </data>
+  <data name="PartyListMenuIcon" xml:space="preserve">
+    <value>ボタンのアイコン：</value>
+  </data>
+  <data name="PartyListMenuOffset" xml:space="preserve">
+    <value>ボタンの調整：</value>
+  </data>
+  <data name="PartyListMenuOnText" xml:space="preserve">
+    <value>メーターのテキストをクリックしてコンテキストメニューを開く</value>
+  </data>
+  <data name="PartyListMenuOpacity" xml:space="preserve">
+    <value>ボタンの不透明度 (%)</value>
+  </data>
+  <data name="PartyListMenuSide" xml:space="preserve">
+    <value>ボタンの位置：</value>
+  </data>
+  <data name="PartyListMenuTooltip" xml:space="preserve">
+    <value>NativeMeters のオプション</value>
+  </data>
   <data name="PartyListMeter" xml:space="preserve">
     <value>パーティリストのメーター</value>
   </data>
@@ -1281,6 +1331,9 @@
   </data>
   <data name="PartyListShowRaid" xml:space="preserve">
     <value>全体DPSを表示</value>
+  </data>
+  <data name="PartyListShowMenu" xml:space="preserve">
+    <value>ボタンを表示</value>
   </data>
   <data name="PartyListShowSelf" xml:space="preserve">
     <value>自分に表示</value>
@@ -1360,8 +1413,26 @@
   <data name="PresetPartyCards" xml:space="preserve">
     <value>パーティカード</value>
   </data>
+  <data name="PreviewAll" xml:space="preserve">
+    <value>一括プレビュー</value>
+  </data>
   <data name="PreviewBoss" xml:space="preserve">
     <value>サンプルボス</value>
+  </data>
+  <data name="PreviewLive" xml:space="preserve">
+    <value>実データ</value>
+  </data>
+  <data name="PreviewMoving" xml:space="preserve">
+    <value>自動更新</value>
+  </data>
+  <data name="PreviewRefresh" xml:space="preserve">
+    <value>サンプルを更新</value>
+  </data>
+  <data name="PreviewRefreshAll" xml:space="preserve">
+    <value>全サンプルを更新</value>
+  </data>
+  <data name="PreviewStatic" xml:space="preserve">
+    <value>固定</value>
   </data>
   <data name="PreviewZone" xml:space="preserve">
     <value>サンプルエリア</value>

@@ -11,12 +11,12 @@ namespace NativeMeters.Services;
 
 public static class ClipboardService
 {
-    public static unsafe void CopyEncounterSummary()
+    public static void CopyEncounterSummary(IMeterService source)
     {
         try
         {
-            var encounter = System.ActiveMeterService.GetEncounter();
-            var combatants = System.ActiveMeterService.GetCombatants().ToList();
+            var encounter = source.GetEncounter();
+            var combatants = source.GetCombatants().ToList();
 
             if (encounter == null || combatants.Count == 0)
                 return;

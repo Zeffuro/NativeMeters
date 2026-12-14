@@ -1,97 +1,69 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using KamiToolKit.BaseTypes;
-using KamiToolKit.BaseTypes.ComponentNode;
-using KamiToolKit.Interfaces;
-using NativeMeters.Nodes.LayoutNodes;
+using KamiToolKit.Core.Interfaces;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Layout;
 
 namespace NativeMeters.Nodes.Configuration;
 
 public interface IConfigurationNavigationNode
 {
-    IEnumerable<ConfigurationNavigationTarget> GetNavigationTargets();
-}
-
-public readonly struct ConfigurationNavigationTarget
-{
-    private readonly Action<int> setNavIndex;
-    private readonly Action<int> setNavUp;
-    private readonly Action<int> setNavDown;
-    private readonly Action<int> setNavLeft;
-    private readonly Action<int> setNavRight;
-
-    public NodeBase Node { get; }
-
-    private ConfigurationNavigationTarget(
-        NodeBase node,
-        Action<int> setNavIndex,
-        Action<int> setNavUp,
-        Action<int> setNavDown,
-        Action<int> setNavLeft,
-        Action<int> setNavRight)
-    {
-        Node = node;
-        this.setNavIndex = setNavIndex;
-        this.setNavUp = setNavUp;
-        this.setNavDown = setNavDown;
-        this.setNavLeft = setNavLeft;
-        this.setNavRight = setNavRight;
-    }
-
-    public bool IsVisible => Node.IsVisible;
-
-    public void SetNavigation(int navIndex, int navUp, int navDown, int navLeft, int navRight)
-    {
-        setNavIndex(navIndex);
-        setNavUp(navUp);
-        setNavDown(navDown);
-        setNavLeft(navLeft);
-        setNavRight(navRight);
-    }
-
-    public static ConfigurationNavigationTarget From(ComponentNode node)
-        => new(
-            node,
-            value => node.NavIndex = value,
-            value => node.NavUp = value,
-            value => node.NavDown = value,
-            value => node.NavLeft = value,
-            value => node.NavRight = value);
-
-    public static ConfigurationNavigationTarget From(NodeBase node, IControllerNavigable navigable)
-        => new(
-            node,
-            value => navigable.NavIndex = value,
-            value => navigable.NavUp = value,
-            value => navigable.NavDown = value,
-            value => navigable.NavLeft = value,
-            value => navigable.NavRight = value);
+    IEnumerable<INavigationTarget> GetNavigationTargets();
 }
 
 internal static class ConfigurationNavigation
 {
+    internal const byte PreviewIndex = byte.MaxValue;
+    internal const int FirstPopupIndex = PreviewIndex - 16;
+
+    public static void ApplyTabs(TabBarNode tabs, int start, int up, int down)
+    {
+        foreach (var target in tabs.NavigationChildren.OfType<INavigationTarget>())
+        {
+            target.NavIndex = (byte)start++;
+            target.NavUp = (byte)up;
+            target.NavDown = (byte)down;
+        }
+        tabs.UpdateNavigation();
+    }
+
     public static int Apply(NodeBase root, int startIndex, int navUp, int navDown, int navLeft = 0, int navRight = 0)
     {
-        var targets = GetNavigationTargets(root).Where(target => target.IsVisible).ToList();
-        if (targets.Count == 0) return startIndex;
+        return Apply([root], startIndex, navUp, navDown, navLeft, navRight);
+    }
+
+    public static int Apply(IEnumerable<NodeBase> roots, int startIndex, int navUp, int navDown, int navLeft, int navRight,
+        int endIndex = PreviewIndex)
+    {
+        var targets = roots.SelectMany(EnumerateNavigationTargets).ToList();
+        var count = Math.Clamp(endIndex - startIndex, 0, targets.Count);
 
         for (var index = 0; index < targets.Count; index++)
         {
-            var navIndex = startIndex + index;
-            var up = index == 0 ? navUp : navIndex - 1;
-            var down = index == targets.Count - 1 ? navDown : navIndex + 1;
+            var target = targets[index];
+            if (index >= count)
+            {
+                target.NavIndex = target.NavUp = target.NavDown = target.NavLeft = target.NavRight = 0;
+                continue;
+            }
 
-            targets[index].SetNavigation(navIndex, up, down, navLeft, navRight);
+            var navIndex = startIndex + index;
+            target.NavIndex = (byte)navIndex;
+            target.NavUp = (byte)(index == 0 ? navUp : navIndex - 1);
+            target.NavDown = (byte)(index == count - 1 ? navDown : navIndex + 1);
+            target.NavLeft = (byte)navLeft;
+            target.NavRight = (byte)navRight;
         }
 
-        return startIndex + targets.Count;
+        return startIndex + count;
     }
 
-    public static IReadOnlyList<ConfigurationNavigationTarget> GetNavigationTargets(NodeBase root)
+    public static IReadOnlyList<INavigationTarget> GetNavigationTargets(NodeBase root)
         => EnumerateNavigationTargets(root).ToList();
 
-    private static IEnumerable<ConfigurationNavigationTarget> EnumerateNavigationTargets(NodeBase node)
+    private static IEnumerable<INavigationTarget> EnumerateNavigationTargets(NodeBase node)
     {
         if (!node.IsVisible) yield break;
 
@@ -99,33 +71,24 @@ internal static class ConfigurationNavigation
         {
             foreach (var target in navigationNode.GetNavigationTargets())
             {
-                if (target.IsVisible) yield return target;
+                if (target is NodeBase { IsVisible: true }) yield return target;
             }
 
             yield break;
         }
 
-        if (node is ComponentNode componentNode)
+        if (node is INavigationTarget navigable)
         {
-            yield return ConfigurationNavigationTarget.From(componentNode);
+            yield return navigable;
             yield break;
         }
 
-        if (node is IControllerNavigable navigable)
-        {
-            yield return ConfigurationNavigationTarget.From(node, navigable);
-            yield break;
-        }
+        if (node is not LayoutNode group) yield break;
 
-        if (node is ILayoutListNode layoutNode)
+        foreach (var child in group.NavigationChildren)
         {
-            foreach (var childNode in layoutNode.Nodes)
-            {
-                foreach (var target in EnumerateNavigationTargets(childNode))
-                {
-                    yield return target;
-                }
-            }
+            foreach (var target in EnumerateNavigationTargets(child))
+                yield return target;
         }
     }
 }

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Components.Search;
+using KamiToolKit.Controls.Search;
 using Lumina.Text.ReadOnly;
 using NativeMeters.Localization;
 using NativeMeters.Tags;
@@ -29,16 +29,19 @@ public class TagSearchAddon : AbstractSearchAddon<TagInfo, TagListItemNode>
 
     protected override void OnSearchInputReceived(ReadOnlySeString searchString)
     {
-        ResultsListNode?.OptionsList = OptionsList
-            .Where(tagInfo => IsMatch(tagInfo, searchString.ToString()))
-            .ToList();
+        if (ResultsListNode == null) return;
+        var query = searchString.ToString();
+        ResultsListNode.SelectedOptions.RemoveAll(item => !IsMatch(item, query));
+        ResultsListNode.Options = query.Length == 0
+            ? OptionsList
+            : OptionsList.Where(item => IsMatch(item, query)).ToList();
 
         base.OnSearchInputReceived(searchString);
     }
 
     protected override void OnConfirmClicked()
     {
-        var selectedTag = ResultsListNode?.SelectedItems.FirstOrDefault();
+        var selectedTag = ResultsListNode?.SelectedOptions.FirstOrDefault();
         if (selectedTag is not null)
         {
             SelectionResult?.Invoke(selectedTag);

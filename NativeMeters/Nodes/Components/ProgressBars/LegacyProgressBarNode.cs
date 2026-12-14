@@ -1,11 +1,13 @@
+using KamiToolKit.Core.Interfaces.Nodes;
 using System;
 using System.Numerics;
-using KamiToolKit.Nodes;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Components;
 using NativeMeters.Configuration;
 
 namespace NativeMeters.Nodes.Components.ProgressBars;
 
-internal abstract class LegacyProgressBarNode<T> : ProgressNode, IMeterProgressNode where T : ProgressNode, new()
+internal abstract class LegacyProgressBarNode<T> : ResNode, IMeterProgressNode where T : ResNode, IProgressNode, new()
 {
     public T BarNode { get; }
     private readonly NineGridNode fillNode;
@@ -19,7 +21,7 @@ internal abstract class LegacyProgressBarNode<T> : ProgressNode, IMeterProgressN
         BarNode.AttachNode(this);
     }
 
-    public override float Progress
+    public float Progress
     {
         get => progress;
         set
@@ -29,13 +31,13 @@ internal abstract class LegacyProgressBarNode<T> : ProgressNode, IMeterProgressN
         }
     }
 
-    public override Vector4 BarColor
+    public Vector4 BarColor
     {
         get => BarNode.BarColor;
         set => BarNode.BarColor = value;
     }
 
-    public override Vector4 BackgroundColor
+    public Vector4 BackgroundColor
     {
         get => BarNode.BackgroundColor;
         set => BarNode.BackgroundColor = value;

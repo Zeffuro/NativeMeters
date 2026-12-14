@@ -1,4 +1,4 @@
-using KamiToolKit.BaseTypes;
+using KamiToolKit.Core.Primitives;
 
 namespace NativeMeters.Localization;
 

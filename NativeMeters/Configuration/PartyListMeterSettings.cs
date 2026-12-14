@@ -1,7 +1,9 @@
+using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
 using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Classes;
+using KamiToolKit.UI;
 using NativeMeters.Data.Stats;
 
 namespace NativeMeters.Configuration;
@@ -10,9 +12,27 @@ public class PartyListMeterSettings
 {
     private const int CurrentSettingsVersion = 3;
 
+    internal static IReadOnlyList<MeterButtonAction> ButtonActions { get; } =
+    [
+        MeterButtonAction.ContextMenu,
+        MeterButtonAction.ResetDummies,
+        MeterButtonAction.DetailedBreakdown,
+        MeterButtonAction.Settings,
+        MeterButtonAction.CopyEncounterSummary,
+    ];
+
     public int SettingsVersion { get; set; }
 
     public bool Enabled { get; set; } = false;
+
+    public bool ShowContextMenuButton { get; set; }
+    public MeterButtonAction ButtonAction { get; set; } = MeterButtonAction.ContextMenu;
+    public PartyListMenuIcon MenuIcon { get; set; } = PartyListMenuIcon.Bubble;
+    public PartyListMenuSide MenuSide { get; set; } = PartyListMenuSide.Left;
+    public int MenuOpacity { get; set; } = 65;
+    public int MenuOffsetX { get; set; }
+    public int MenuOffsetY { get; set; }
+    public bool OpenMenuOnText { get; set; }
 
     public bool ShowSelf { get; set; } = true;
     public bool ShowPartyMembers { get; set; } = true;
@@ -71,12 +91,27 @@ public class PartyListMeterSettings
     internal (ProgressBarType Type, bool PreserveEnds) MemberBarStyle => (BarType,
         BarSizing == ProgressBarSizing.PreserveEnds && ProgressBarTypeOptions.SupportsPreservingEnds(BarType));
 
+    internal Vector2 GetMenuButtonOffset(float buttonWidth)
+    {
+        var right = ShowRaidDps ? global::System.Math.Max(124f, (float)RaidOffsetX + RaidWidth + 4) : 124f;
+        var x = MenuSide == PartyListMenuSide.Right ? right : -buttonWidth - 4;
+        return new Vector2(x + MenuOffsetX, MenuOffsetY);
+    }
+
     public void ResetToDefaults()
     {
         var defaults = new PartyListMeterSettings();
 
         SettingsVersion = CurrentSettingsVersion;
         Enabled = defaults.Enabled;
+        ShowContextMenuButton = defaults.ShowContextMenuButton;
+        ButtonAction = defaults.ButtonAction;
+        MenuIcon = defaults.MenuIcon;
+        MenuSide = defaults.MenuSide;
+        MenuOpacity = defaults.MenuOpacity;
+        MenuOffsetX = defaults.MenuOffsetX;
+        MenuOffsetY = defaults.MenuOffsetY;
+        OpenMenuOnText = defaults.OpenMenuOnText;
         ShowSelf = defaults.ShowSelf;
         ShowPartyMembers = defaults.ShowPartyMembers;
         HideWhenNoCombatData = defaults.HideWhenNoCombatData;
@@ -127,6 +162,10 @@ public class PartyListMeterSettings
     {
         var defaults = new PartyListMeterSettings();
 
+        if (!ButtonActions.Contains(ButtonAction))
+            ButtonAction = defaults.ButtonAction;
+
+        MenuOpacity = global::System.Math.Clamp(MenuOpacity, 0, 100);
         MemberFormat ??= defaults.MemberFormat;
         BarFillStat = StatSelector.NormalizeStatSelector(BarFillStat);
         TopMemberStat = StatSelector.NormalizeStatSelector(TopMemberStat);
@@ -150,6 +189,18 @@ public class PartyListMeterSettings
 
         SettingsVersion = CurrentSettingsVersion;
     }
+}
+
+public enum PartyListMenuIcon
+{
+    Bubble,
+    Cog,
+}
+
+public enum PartyListMenuSide
+{
+    Left,
+    Right,
 }
 
 public enum PartyListMeterAnchor

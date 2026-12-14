@@ -2,9 +2,9 @@ using System;
 using System.Drawing;
 using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Extensions;
-using KamiToolKit.Nodes;
-using KamiToolKit.Nodes.Simplified;
+using KamiToolKit.Core.Extensions;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Simplified;
 using Lumina.Text.ReadOnly;
 
 namespace NativeMeters.Nodes;

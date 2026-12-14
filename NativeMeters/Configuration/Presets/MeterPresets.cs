@@ -5,7 +5,7 @@ using System.Linq;
 using System.Numerics;
 using System.Reflection;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Classes;
+using KamiToolKit.UI;
 using NativeMeters.Configuration.Persistence;
 using NativeMeters.Data.Stats;
 using NativeMeters.Localization;

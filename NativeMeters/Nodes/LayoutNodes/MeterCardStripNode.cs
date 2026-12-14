@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
-using KamiToolKit.Nodes;
+using KamiToolKit.UI.Nodes;
 using NativeMeters.Configuration;
 using NativeMeters.Rendering;
 

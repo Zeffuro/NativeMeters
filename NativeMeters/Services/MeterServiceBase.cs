@@ -59,6 +59,11 @@ public abstract class MeterServiceBase : IMeterService
             return;
 
         EncounterHistory.Insert(0, CombatData);
+        if (IsViewingHistory)
+        {
+            SelectedEncounterIndex++;
+            if (SelectedEncounterIndex >= MaxHistorySize) SelectedEncounterIndex = -1;
+        }
 
         while (EncounterHistory.Count > MaxHistorySize)
         {
@@ -111,6 +116,14 @@ public abstract class MeterServiceBase : IMeterService
         return EncounterHistory[SelectedEncounterIndex];
     }
 
+    internal CombatDataMessage? GetBreakdownSnapshot(CombatDataMessage? selection)
+    {
+        var snapshot = selection ?? CombatData;
+        if (snapshot?.Combatant != null && System.Config.General.PrivacyMode)
+            AssignPrivacyIndices(snapshot.Combatant.Values);
+        return snapshot;
+    }
+
     public virtual IEnumerable<Combatant> GetCombatants()
     {
         var combatants = GetViewedCombatData()?.Combatant?.Values ?? Enumerable.Empty<Combatant>();
@@ -136,11 +149,11 @@ public abstract class MeterServiceBase : IMeterService
     public void ClearHistory()
     {
         EncounterHistory.Clear();
-        if (IsViewingHistory)
-        {
-            SelectLiveEncounter();
-        }
+        SelectLiveEncounter();
     }
+
+    internal int IndexOfEncounter(CombatDataMessage? entry)
+        => entry == null ? -1 : EncounterHistory.IndexOf(entry);
 
     public void SelectLiveEncounter() => SelectEncounter(-1);
 

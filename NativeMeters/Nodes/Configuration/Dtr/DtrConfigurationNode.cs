@@ -1,184 +1,106 @@
-using System;
 using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Enums;
-using KamiToolKit.Nodes;
-using NativeMeters.Localization;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.UI.Nodes.Components;
+using Lumina.Text.ReadOnly;
 using NativeMeters.Configuration.Persistence;
-using NativeMeters.Nodes.Input;
+using NativeMeters.Localization;
 using NativeMeters.Tags;
 
 namespace NativeMeters.Nodes.Configuration.Dtr;
 
-public sealed class DtrConfigurationNode : TabbedVerticalListNode
+public static class DtrConfigurationNode
 {
-    private const float RowHeight = 28.0f;
-    private const float HelpButtonSize = 24.0f;
-
-    private readonly LabeledDropdownNode tagDropdown;
-    private readonly HorizontalListNode formatRow;
-    private readonly LabeledTextInputNode formatInput;
-    private readonly CircleButtonNode formatHelpButton;
-
-    public DtrConfigurationNode()
+    public static IndentedListNode Build()
     {
         var settings = System.Config.DtrSettings;
-        ItemSpacing = 2;
+        var builder = new NodeBuilder<IndentedListNode>();
+        var list = builder.Build();
+        list.ItemSpacing = 2;
 
-        AddNode(new CategoryTextNode
-        {
-            TextFlags = TextFlags.Ellipsis,
-            String = Loc.Get("DtrHeading"),
-            Height = 18,
-        });
+        builder.CategoryLabel(Loc.Get("DtrHeading"), out var heading);
+        heading.Height = 18;
+        heading.TextFlags = TextFlags.Ellipsis;
+        list.AddTab(1);
 
-        var enableCheckbox = new CheckboxRowNode
-        {
-            Height = 20,
-            String = Loc.Get("GeneralEnabled"),
-            IsChecked = settings.Enabled,
-            OnClick = isChecked =>
+        builder.Checkbox(Loc.Get("GeneralEnabled"), settings.Enabled, enabled =>
             {
-                settings.Enabled = isChecked;
+                settings.Enabled = enabled;
                 System.DtrService?.UpdateBar();
                 ConfigRepository.Save(System.Config);
-            }
-        };
-        AddNode(1, enableCheckbox);
-        AddNode(1, new CheckboxRowNode
-        {
-            Height = 20,
-            String = Loc.Get("DtrPersonalDps"),
-            TextTooltip = Loc.Get("DtrPersonalDpsHelp"),
-            IsChecked = settings.UsePersonalDps,
-            OnClick = isChecked =>
+            })
+            .Checkbox(Loc.Get("DtrPersonalDps"), settings.UsePersonalDps, enabled =>
             {
-                settings.UsePersonalDps = isChecked;
+                settings.UsePersonalDps = enabled;
                 System.DtrService?.UpdateBar();
                 ConfigRepository.Save(System.Config);
-            }
-        });
-        AddNode(new ResNode { Height = 10 });
+            }, node => node.TextTooltip = Loc.Get("DtrPersonalDpsHelp"))
+            .Spacer(10);
 
-        formatRow = new HorizontalListNode
-        {
-            Size = new Vector2(400, RowHeight),
-            ItemSpacing = 4.0f,
-        };
-
-        formatInput = new LabeledTextInputNode
-        {
-            LabelText = Loc.Get("DtrFormat"),
-            Size = new Vector2(400, RowHeight),
-            Text = settings.FormatString,
-            Placeholder = "[dps:k.1] DPS",
-            OnInputComplete = text =>
+        var format = ConfigurationRowNode.Create(Loc.Get("DtrFormat"), height: ConfigurationLayout.TextInputHeight);
+        format.InputText(static _ => { }, out var formatInput, settings.FormatString, node =>
             {
-                settings.FormatString = text.ToString();
-                ConfigRepository.Save(System.Config);
-            }
-        };
+                node.PlaceholderString = "[dps:k.1] DPS";
+                node.OnInputComplete = SaveFormat;
+            })
+            .Spacer(4)
+            .CircleButton(CircleButtonIcon.QuestionMark, static () => { }, button =>
+            {
+                button.Size = new Vector2(ConfigurationLayout.ControlHeight);
+                button.Y = (ConfigurationLayout.TextInputHeight - ConfigurationLayout.ControlHeight) / 2;
+                button.TextTooltip = TagFormatHelp.BasicTooltip;
+            });
 
-        formatHelpButton = new CircleButtonNode
+        var tags = ConfigurationRowNode.Create(Loc.Get("DtrInsertTag"));
+        DropDownNode<string> tagDropdown = null!;
+        tags.Combo(TagDefinitions.GetLabels(), TagDefinitions.DefaultDropdownLabel, InsertTag,
+            label => Loc.TagLabel(label), out tagDropdown, node =>
+            {
+                node.LayoutFill = LayoutFill.Disabled;
+                node.MaxListOptions = 10;
+            });
+
+        var disconnected = ConfigurationRowNode.Create(Loc.Get("DtrDisconnectedText"),
+            height: ConfigurationLayout.TextInputHeight);
+        disconnected.InputText(static _ => { }, settings.DisconnectedText, node => node.OnInputComplete = text =>
         {
-            Icon = CircleButtonIcon.QuestionMark,
-            Size = new Vector2(HelpButtonSize),
-            Y = (RowHeight - HelpButtonSize) / 2.0f,
-            TextTooltip = TagFormatHelp.BasicTooltip,
-        };
-
-        formatRow.AddNode([formatInput, formatHelpButton]);
-        AddNode(1, formatRow);
-
-        tagDropdown = new LabeledDropdownNode
-        {
-            LabelText = Loc.Get("DtrInsertTag"),
-            Size = new Vector2(400, 28),
-            GetOptionLabel = Loc.TagLabel,
-            Options = TagDefinitions.GetLabels(),
-            MaxListOptions = 10,
-            SelectedOption = TagDefinitions.DefaultDropdownLabel,
-            OnOptionSelected = selected =>
-            {
-                if (TagDefinitions.Templates.TryGetValue(selected, out var tag) && !string.IsNullOrEmpty(tag))
-                {
-                    formatInput.Text += tag;
-
-                    settings.FormatString = formatInput.Text.ToString();
-                    ConfigRepository.Save(System.Config);
-
-                    tagDropdown?.SelectedOption = TagDefinitions.DefaultDropdownLabel;
-                }
-            }
-        };
-        AddNode(1, tagDropdown);
-        AddNode(new ResNode { Height = 10 });
-
-        AddNode(1, [
-            new CheckboxRowNode
-            {
-                Height = 20,
-                String = Loc.Get("DtrShowDisconnected"),
-                IsChecked = settings.ShowWhenDisconnected,
-                OnClick = isChecked =>
-                {
-                    settings.ShowWhenDisconnected = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-            new LabeledTextInputNode
-            {
-                LabelText = Loc.Get("DtrDisconnectedText"),
-                Size = new Vector2(400, 28),
-                Text = settings.DisconnectedText,
-                OnInputComplete = text =>
-                {
-                    settings.DisconnectedText = text.ToString();
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-        ]);
-
-        AddNode(new ResNode { Height = 10 });
-
-        AddNode(1, new CheckboxRowNode
-        {
-            Height = 20,
-            String = Loc.Get("DtrClickConfig"),
-            IsChecked = settings.ClickToOpenConfig,
-            OnClick = isChecked =>
-            {
-                settings.ClickToOpenConfig = isChecked;
-                ConfigRepository.Save(System.Config);
-            }
+            settings.DisconnectedText = text.ToString();
+            ConfigRepository.Save(System.Config);
         });
 
-        RecalculateLayout();
-    }
+        builder.AddNode(format.Build())
+            .AddNode(tags.Build())
+            .Spacer(10)
+            .Checkbox(Loc.Get("DtrShowDisconnected"), settings.ShowWhenDisconnected, enabled =>
+            {
+                settings.ShowWhenDisconnected = enabled;
+                ConfigRepository.Save(System.Config);
+            })
+            .AddNode(disconnected.Build())
+            .Spacer(10)
+            .Checkbox(Loc.Get("DtrClickConfig"), settings.ClickToOpenConfig, enabled =>
+            {
+                settings.ClickToOpenConfig = enabled;
+                ConfigRepository.Save(System.Config);
+            });
 
-    protected override void OnSizeChanged()
-    {
-        base.OnSizeChanged();
-        FitWidth = Width > TabSize + ItemSpacing;
-        if (FitWidth) UpdateFormatRowLayout();
-    }
+        return list;
 
-    private void UpdateFormatRowLayout()
-    {
-        if (formatRow is null || formatInput is null || formatHelpButton is null)
+        void SaveFormat(ReadOnlySeString text)
         {
-            return;
+            settings.FormatString = text.ToString();
+            ConfigRepository.Save(System.Config);
         }
 
-        var rowWidth = Math.Max(0.0f, Width - TabSize - ItemSpacing);
+        void InsertTag(string selected)
+        {
+            if (!TagDefinitions.Templates.TryGetValue(selected, out var tag) || string.IsNullOrEmpty(tag))
+                return;
 
-        var maxInputWidth = Math.Max(0.0f, rowWidth - HelpButtonSize - formatRow.ItemSpacing);
-        var preferredInputWidth = formatInput.LabelWidth + formatInput.ControlSpacing + formatInput.MaximumControlWidth;
-
-        formatRow.Size = new Vector2(rowWidth, RowHeight);
-        formatHelpButton.Size = new Vector2(HelpButtonSize);
-        formatHelpButton.Y = (RowHeight - HelpButtonSize) / 2.0f;
-        formatInput.Size = new Vector2(Math.Min(maxInputWidth, preferredInputWidth), RowHeight);
-        formatRow.RecalculateLayout();
+            formatInput.String += tag;
+            SaveFormat(formatInput.String);
+            tagDropdown.SelectedOption = TagDefinitions.DefaultDropdownLabel;
+        }
     }
 }

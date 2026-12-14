@@ -6,7 +6,8 @@ using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 using KamiToolKit;
-using KamiToolKit.BaseTypes;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Overlays.UiOverlay;
 using NativeMeters.Addons;
 using NativeMeters.Clients;
 using NativeMeters.Commands;
@@ -108,6 +109,8 @@ public class Plugin : IAsyncDalamudPlugin
 
         System.PartyListMeterManager = new PartyListMeterManager();
 
+        System.OverlayController = new OverlayController();
+        await System.OverlayController.EnableAsync();
         System.OverlayManager = new OverlayManager();
         System.OverlayManager.Setup();
 
@@ -133,6 +136,7 @@ public class Plugin : IAsyncDalamudPlugin
 
         if (System.Config.General.PreviewEnabled) System.TestMeterService.Tick();
         System.OverlayManager.Tick();
+        System.AddonDetailedBreakdownWindow.ApplyPendingChanges();
     }
 
     private void OnLogin() {
@@ -181,6 +185,7 @@ public class Plugin : IAsyncDalamudPlugin
         {
             System.OverlayManager?.CancelPlacement();
             System.SetupWizard.Close();
+            System.AddonConfigurationWindow.ClosePreview();
             System.MeterService?.ResetLocalData();
             System.InternalMeterService?.ResetLocalData();
             System.TestMeterService?.ResetLocalData();
@@ -216,7 +221,11 @@ public class Plugin : IAsyncDalamudPlugin
             }
 
             System.CommandHandler?.Dispose();
-            await Service.Framework.RunOnFrameworkThreadIfNeeded(() => System.PartyListMeterManager?.Dispose());
+            await Service.Framework.RunOnFrameworkThreadIfNeeded(() =>
+            {
+                MeterContextMenu.Dispose();
+                System.PartyListMeterManager?.Dispose();
+            });
 
             if (System.OverlayManager is not null)
             {

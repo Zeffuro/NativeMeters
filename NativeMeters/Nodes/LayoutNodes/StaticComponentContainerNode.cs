@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using KamiToolKit.BaseTypes;
-using KamiToolKit.Nodes;
-using KamiToolKit.Nodes.Simplified;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Simplified;
 using NativeMeters.Configuration;
 using NativeMeters.Extensions;
 using NativeMeters.Localization;
@@ -37,7 +37,7 @@ public sealed class StaticComponentContainerNode : ResNode
         graphManager = new DynamicNodeList(this);
     }
 
-    public void Update(Encounter? encounter = null)
+    public void Update(Encounter? encounter)
     {
         var settingsHash = CalculateComponentStructureHash(settingsList);
         if (cachedSortedSettings == null || lastSettingsHash != settingsHash)
@@ -62,7 +62,6 @@ public sealed class StaticComponentContainerNode : ResNode
             emptyGuard = null;
         }
 
-        encounter ??= System.ActiveMeterService.GetEncounter();
         encounter ??= emptyEncounter ??= new Encounter { Title = Loc.Get("HudNoEncounter") };
         foreach (var settings in cachedSortedSettings)
         {

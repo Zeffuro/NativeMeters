@@ -1,6 +1,6 @@
 using System;
 using NativeMeters.Localization;
-using NativeMeters.Nodes.Input;
+using KamiToolKit.Core.Enums;
 
 namespace NativeMeters.Nodes.Configuration.General;
 
@@ -8,16 +8,14 @@ internal static class LanguageDropdown
 {
     private const string UseGameLanguage = "Game";
 
-    internal static LabeledDropdownNode Create(Action<string?> changeLanguage)
-        => new()
-        {
-            Height = 28,
-            LabelText = Loc.Get("GeneralLanguage"),
-            GetOptionLabel = GetLabel,
-            Options = [UseGameLanguage, .. Loc.LanguageChoices],
-            SelectedOption = Loc.LanguageOverride ?? UseGameLanguage,
-            OnOptionSelected = choice => changeLanguage(choice == UseGameLanguage ? null : choice),
-        };
+    internal static ConfigurationRowNode Create(Action<string?> changeLanguage)
+    {
+        var row = ConfigurationRowNode.Create(Loc.Get("GeneralLanguage"));
+        row.Combo<string>([UseGameLanguage, .. Loc.LanguageChoices], Loc.LanguageOverride ?? UseGameLanguage,
+            choice => changeLanguage(choice == UseGameLanguage ? null : choice),
+            choice => GetLabel(choice), node => node.LayoutFill = LayoutFill.Disabled);
+        return row.Build();
+    }
 
     private static string GetLabel(string language) => language switch
     {

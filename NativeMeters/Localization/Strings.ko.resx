@@ -322,11 +322,10 @@
   <data name="ConnectionParserWarning" xml:space="preserve">
     <value>내장 분석기(실험 기능)
 
-• 지속 피해와 지속 회복량은 추정치입니다.
-  ACT/IINACT와 약 5~10% 차이가 날 수 있습니다.
-• 지속 피해의 출처는 활성 상태 효과로 추정합니다.
-  파티에서 여러 지속 피해가 겹치면 오차가 생깁니다.
-정확한 측정에는 ACT/IINACT를 사용하세요.</value>
+지속 피해 효과가 겹치면 각 플레이어의
+피해량 비율을 추정합니다.
+지속 회복 효과를 부여한 대상을 알 수 없으면
+자가 회복으로 집계합니다.</value>
   </data>
   <data name="ConnectionReconnect" xml:space="preserve">
     <value>다시 연결</value>
@@ -598,6 +597,18 @@
   <data name="Enum_ParseFilter_Self" xml:space="preserve">
     <value>자신 (소환수 포함)</value>
   </data>
+  <data name="Enum_PartyListMenuIcon_Bubble" xml:space="preserve">
+    <value>느낌표 말풍선</value>
+  </data>
+  <data name="Enum_PartyListMenuIcon_Cog" xml:space="preserve">
+    <value>톱니바퀴</value>
+  </data>
+  <data name="Enum_PartyListMenuSide_Left" xml:space="preserve">
+    <value>왼쪽</value>
+  </data>
+  <data name="Enum_PartyListMenuSide_Right" xml:space="preserve">
+    <value>오른쪽</value>
+  </data>
   <data name="Enum_PartyListMeterAnchor_HpBar" xml:space="preserve">
     <value>HP 막대</value>
   </data>
@@ -721,17 +732,20 @@
   <data name="Enum_TextFlags_WordWrap" xml:space="preserve">
     <value>단어 줄바꿈</value>
   </data>
+  <data name="GeneralAllowParserCaptures" xml:space="preserve">
+    <value>파서 기록 허용</value>
+  </data>
   <data name="GeneralBreakdownParser" xml:space="preserve">
     <value>ACT/IINACT 사용 시에도 상세 내역에 내장 분석기 사용</value>
+  </data>
+  <data name="GeneralCaptureFolderFailed" xml:space="preserve">
+    <value>기록 폴더를 열 수 없습니다: {0}</value>
   </data>
   <data name="GeneralClearAct" xml:space="preserve">
     <value>미터기 초기화 시 ACT도 초기화</value>
   </data>
   <data name="GeneralClearMeter" xml:space="preserve">
     <value>미터기 초기화</value>
-  </data>
-  <data name="GeneralDebugMode" xml:space="preserve">
-    <value>디버그 모드</value>
   </data>
   <data name="GeneralEnabled" xml:space="preserve">
     <value>활성화</value>
@@ -767,6 +781,15 @@
   <data name="GeneralLanguageGame" xml:space="preserve">
     <value>게임 언어 사용</value>
   </data>
+  <data name="GeneralOpenCaptureFolder" xml:space="preserve">
+    <value>폴더 열기</value>
+  </data>
+  <data name="GeneralParserCaptureHelp" xml:space="preserve">
+    <value>기록하려면 내부 파서가 실행 중이어야 합니다.
+아래 버튼이나 명령어로 기록을 시작하거나 중지하세요.
+개인정보 보호 모드에서도 로컬 파일에 전투 이벤트,
+캐릭터 이름과 ID가 저장됩니다.</value>
+  </data>
   <data name="GeneralPreview" xml:space="preserve">
     <value>미리보기</value>
   </data>
@@ -786,8 +809,17 @@
     <value>설정 초기화
 (버튼을 길게 눌러 확인)</value>
   </data>
+  <data name="GeneralStartCapture" xml:space="preserve">
+    <value>기록 시작</value>
+  </data>
+  <data name="GeneralStopCapture" xml:space="preserve">
+    <value>기록 중지</value>
+  </data>
   <data name="GeneralSwitchLive" xml:space="preserve">
     <value>새 전투 시작 시 실시간 보기로 전환</value>
+  </data>
+  <data name="GeneralTroubleshooting" xml:space="preserve">
+    <value>문제 해결</value>
   </data>
   <data name="HudDisconnected" xml:space="preserve">
     <value>ACT/IINACT에 연결되지 않았습니다</value>
@@ -1224,6 +1256,24 @@
   <data name="PartyListMemberText" xml:space="preserve">
     <value>파티원 텍스트</value>
   </data>
+  <data name="PartyListMenuIcon" xml:space="preserve">
+    <value>버튼 아이콘:</value>
+  </data>
+  <data name="PartyListMenuOffset" xml:space="preserve">
+    <value>버튼 오프셋:</value>
+  </data>
+  <data name="PartyListMenuOnText" xml:space="preserve">
+    <value>미터 텍스트를 클릭하여 컨텍스트 메뉴 열기</value>
+  </data>
+  <data name="PartyListMenuOpacity" xml:space="preserve">
+    <value>버튼 불투명도 (%)</value>
+  </data>
+  <data name="PartyListMenuSide" xml:space="preserve">
+    <value>버튼 위치:</value>
+  </data>
+  <data name="PartyListMenuTooltip" xml:space="preserve">
+    <value>NativeMeters 옵션</value>
+  </data>
   <data name="PartyListMeter" xml:space="preserve">
     <value>파티 목록 미터기</value>
   </data>
@@ -1281,6 +1331,9 @@
   </data>
   <data name="PartyListShowRaid" xml:space="preserve">
     <value>공격대 DPS 표시</value>
+  </data>
+  <data name="PartyListShowMenu" xml:space="preserve">
+    <value>버튼 표시</value>
   </data>
   <data name="PartyListShowSelf" xml:space="preserve">
     <value>내 항목 표시</value>
@@ -1360,8 +1413,26 @@
   <data name="PresetPartyCards" xml:space="preserve">
     <value>파티 카드</value>
   </data>
+  <data name="PreviewAll" xml:space="preserve">
+    <value>전체 미리보기</value>
+  </data>
   <data name="PreviewBoss" xml:space="preserve">
     <value>예시 보스</value>
+  </data>
+  <data name="PreviewLive" xml:space="preserve">
+    <value>실시간</value>
+  </data>
+  <data name="PreviewMoving" xml:space="preserve">
+    <value>자동 갱신</value>
+  </data>
+  <data name="PreviewRefresh" xml:space="preserve">
+    <value>새 샘플</value>
+  </data>
+  <data name="PreviewRefreshAll" xml:space="preserve">
+    <value>모든 샘플 갱신</value>
+  </data>
+  <data name="PreviewStatic" xml:space="preserve">
+    <value>고정</value>
   </data>
   <data name="PreviewZone" xml:space="preserve">
     <value>예시 지역</value>

@@ -1,19 +1,28 @@
 using System;
-using KamiToolKit.Components.ConfigurationNodes;
+using KamiToolKit.Controls.ConfigurationNodes;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.Core.Layout;
+using KamiToolKit.UI.Nodes.Components;
+using KamiToolKit.UI.Nodes.Layout;
 using NativeMeters.Configuration;
 using NativeMeters.Localization;
 
 namespace NativeMeters.Nodes.Configuration.Meter;
 
-public class MeterConfigurationNode : EntryConfigurationNode<MeterSettings>
+public class MeterConfigurationNode : EntryConfigurationNode<MeterSettings>, ILayoutFiller
 {
     private readonly MeterDefinitionConfigurationNode activeNode;
 
-    internal MeterConfigurationNode(MeterImportConfirmationAddon importConfirmation, Action<MeterSettings>? onNameChanged = null)
+    public LayoutFill LayoutFill { get; set; } = LayoutFill.Horizontal;
+
+    internal ScrollingNode<VerticalListNode> EditorScroll => activeNode.EditorScroll;
+
+    internal MeterConfigurationNode(MeterImportConfirmationAddon importConfirmation,
+        Action<MeterSettings>? onLabelChanged = null)
     {
         SelectAnItemTextNode.String = Loc.Get("MeterSelectOrCreate");
 
-        activeNode = new MeterDefinitionConfigurationNode(importConfirmation, onNameChanged);
+        activeNode = new MeterDefinitionConfigurationNode(importConfirmation, onLabelChanged);
         activeNode.AttachNode(ConfigurationContentNode);
     }
 

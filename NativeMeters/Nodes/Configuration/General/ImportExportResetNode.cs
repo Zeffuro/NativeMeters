@@ -1,8 +1,13 @@
+using System;
 using System.IO;
+using System.Numerics;
 using Dalamud.Game.ClientState.Keys;
-using KamiToolKit.Classes;
-using KamiToolKit.Enums;
-using KamiToolKit.Nodes;
+using FFXIVClientStructs.FFXIV.Component.GUI;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.UI;
+using KamiToolKit.UI.Nodes.Components;
+using KamiToolKit.UI.Nodes.Layout;
 using NativeMeters.Localization;
 using NativeMeters.Configuration.ImportExport;
 using NativeMeters.Services;
@@ -11,45 +16,61 @@ namespace NativeMeters.Nodes.Configuration.General;
 
 public sealed class ImportExportResetNode : HorizontalListNode
 {
-    public ImportExportResetNode()
+    private int tabIndex;
+
+    public static ImportExportResetNode Build(int tabIndex, string heading, Action? localReset = null)
     {
-        Height = 0;
-        Width = 760;
-        Alignment = HorizontalListAnchor.Right;
-        FirstItemSpacing = 3;
-        ItemSpacing = 2;
-        IsVisible = true;
+        var builder = new NodeBuilder<ImportExportResetNode>();
+        var bar = builder.Build();
+        bar.tabIndex = tabIndex;
+        bar.Height = 36;
+        bar.ItemSpacing = 2;
 
-        AddNode(new ImGuiIconButtonNode {
-            Y = 3,
-            Height = 30,
-            Width = 30,
-            IsVisible = true,
-            TextTooltip = Loc.Get("GeneralImport"),
-            TexturePath = Path.Combine(Service.PluginInterface.AssemblyLocation.Directory?.FullName!, @"Assets\Icons\download.png"),
-            OnClick = ImportConfig
-        });
+        builder.CategoryLabel(heading, out var title, label =>
+            {
+                label.LayoutFill = LayoutFill.Horizontal;
+                label.TextFlags = TextFlags.Ellipsis;
+            })
+            .AddNode(new HoldButtonNode
+            {
+                Size = new Vector2(100, 32),
+                Y = 2,
+                String = Loc.Get("GeneralReset"),
+                TextNode = { TextColor = ColorHelper.GetColor(50) },
+                TextTooltip = Loc.Get(localReset == null ? "GeneralResetHelp" : "PartyListResetHelp"),
+                UnlockAfterClick = localReset != null,
+                OnClick = localReset ?? ResetConfig,
+            });
 
-        AddNode(new ImGuiIconButtonNode {
-            Y = 3,
-            Height = 30,
-            Width = 30,
-            IsVisible = true,
-            TextTooltip = Loc.Get("GeneralExport"),
-            TexturePath = Path.Combine(Service.PluginInterface.AssemblyLocation.Directory?.FullName!, @"Assets\Icons\upload.png"),
-            OnClick = ExportConfig
-        });
+        if (localReset == null)
+        {
+            var icons = Path.Combine(Service.PluginInterface.AssemblyLocation.Directory!.FullName, @"Assets\Icons");
+            builder.ImGuiButton(Path.Combine(icons, "upload.png"), ExportConfig, button =>
+                {
+                    button.Size = new Vector2(30);
+                    button.Y = 3;
+                    button.TextTooltip = Loc.Get("GeneralExport");
+                })
+                .ImGuiButton(Path.Combine(icons, "download.png"), ImportConfig, button =>
+                {
+                    button.Size = new Vector2(30);
+                    button.Y = 3;
+                    button.TextTooltip = Loc.Get("GeneralImport");
+                });
+        }
 
-        AddNode(new HoldButtonNode {
-            IsVisible = true,
-            Y = 0,
-            Height = 32,
-            Width = 100,
-            String = Loc.Get("GeneralReset"),
-            TextNode = { TextColor = ColorHelper.GetColor(50) },
-            TextTooltip = Loc.Get("GeneralResetHelp"),
-            OnClick = ResetConfig
-        });
+        builder.Spacer(3);
+        title.Height = 18;
+        title.Y = (bar.Height - title.Height) / 2;
+        return bar;
+    }
+
+    protected override void OnNavigationUpdate()
+    {
+        var first = ConfigurationPageNode.FirstIndex;
+        var count = ConfigurationNavigation.GetNavigationTargets(this).Count;
+        ConfigurationNavigation.Apply(this, first, tabIndex, first + count);
+        base.OnNavigationUpdate();
     }
 
     private static void ResetConfig()

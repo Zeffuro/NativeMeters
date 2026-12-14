@@ -5,15 +5,15 @@ using System.Numerics;
 using Dalamud.Utility;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Classes;
-using KamiToolKit.Controllers;
-using KamiToolKit.Enums;
-using KamiToolKit.Extensions;
-using KamiToolKit.Nodes;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.Core.Extensions;
+using KamiToolKit.Services.Controllers;
+using KamiToolKit.UI.Nodes;
 using NativeMeters.Configuration;
 using NativeMeters.Data.Stats;
 using NativeMeters.Extensions;
 using NativeMeters.Models;
+using NativeMeters.Nodes;
 using NativeMeters.Tags;
 using NativeMeters.Utilities;
 
@@ -24,23 +24,23 @@ public sealed unsafe class PartyListMeterManager : IDisposable
     private const int MaxHudMemberCount = 10;
     private const float MinimumScale = 0.001f;
 
-    private readonly TextNode?[] memberTextNodes = new TextNode?[MaxHudMemberCount];
+    private readonly PartyListMeterTextNode?[] memberTextNodes = new PartyListMeterTextNode?[MaxHudMemberCount];
     private readonly PartyListMemberBars memberBars = new(MaxHudMemberCount);
-    private readonly string?[] cachedText = new string?[MaxHudMemberCount];
 
     private AddonController<AddonPartyList>? partyListController;
     private ResNode? rootNode;
-    private TextNode? raidTextNode;
-    private string? cachedRaidText;
+    private PartyListMenuOverlay? menuOverlay;
+    private PartyListMeterTextNode? raidTextNode;
     private nint attachedAddon;
     private bool isEnabled;
+    private bool disposed;
     private bool hasLoggedUpdateException;
 
     private PartyListMeterSettings Settings => System.Config.PartyListMeter;
 
     public void UpdateSettings()
     {
-        if (Service.Framework.IsFrameworkUnloading)
+        if (disposed || Service.Framework.IsFrameworkUnloading)
             return;
 
         if (!ThreadSafety.IsMainThread)
@@ -62,17 +62,26 @@ public sealed unsafe class PartyListMeterManager : IDisposable
 
     public void Dispose()
     {
-        if (!ThreadSafety.IsMainThread)
-            return;
-
+        if (disposed || !ThreadSafety.IsMainThread) return;
+        disposed = true;
         Disable();
     }
 
     private void UpdateSettingsOnFrameworkThread()
     {
+        if (disposed) return;
         if (ShouldBeEnabled())
         {
             Enable();
+            if (Settings.ShowContextMenuButton && menuOverlay == null)
+            {
+                menuOverlay = new PartyListMenuOverlay();
+                System.OverlayController.AddNode(menuOverlay);
+            }
+            else if (!Settings.ShowContextMenuButton)
+            {
+                menuOverlay?.HideButton();
+            }
         }
         else
         {
@@ -93,8 +102,9 @@ public sealed unsafe class PartyListMeterManager : IDisposable
         partyListController = new AddonController<AddonPartyList>
         {
             AddonName = "_PartyList",
-            OnSetup = SetupPartyList,
-            OnUpdate = UpdatePartyList,
+            OnPostSetup = SetupPartyList,
+            OnPostUpdate = UpdatePartyList,
+            OnPreHide = _ => HideOverlays(),
             OnFinalize = _ => ClearAttachedNodeReferences(),
         };
 
@@ -110,6 +120,11 @@ public sealed unsafe class PartyListMeterManager : IDisposable
         DisposeAttachedNodes();
         partyListController?.Dispose();
         partyListController = null;
+        if (menuOverlay != null)
+        {
+            System.OverlayController.RemoveNode(menuOverlay);
+            menuOverlay = null;
+        }
         isEnabled = false;
         hasLoggedUpdateException = false;
     }
@@ -148,18 +163,42 @@ public sealed unsafe class PartyListMeterManager : IDisposable
 
     private void UpdatePartyListUnsafe(AddonPartyList* addon)
     {
-        if (!ShouldRender() || !IsPartyListUsable(addon))
+        if (rootNode != null && rootNode.Node == null)
+            ClearAttachedNodeReferences();
+
+        if (!ShouldBeEnabled() || !IsPartyListUsable(addon))
         {
             HideAllNodes();
             return;
         }
 
-        EnsureAttachedNodes(addon);
+        var target = System.OverlayManager.PartyPreview;
+        var isSample = target?.Mode is PreviewMode.Static or PreviewMode.Moving;
+        var hideMeter = !isSample && VisibilityEvaluator.ShouldHide();
+        if (!hideMeter)
+            EnsureAttachedNodes(addon);
 
-        var combatants = System.ActiveMeterService.GetCombatants().ToList();
+        var unit = (AtkUnitBase*)addon;
+        target?.Controls.Show(unit->Position, unit->RootSize, GetSafeScale(unit->Scale), unlocked: false);
+        if (hideMeter)
+        {
+            menuOverlay?.HideButton();
+            HideCombatData();
+            return;
+        }
+
+        UpdateMenuButton(addon);
+        var source = target?.Source ?? System.ActiveMeterService;
+        if (Settings.HideWhenNoCombatData && !isSample && !source.HasCombatData())
+        {
+            HideCombatData();
+            return;
+        }
+
+        var combatants = source.GetCombatants().ToList();
         if (combatants.Count == 0)
         {
-            HideAllNodes();
+            HideCombatData();
             return;
         }
 
@@ -175,7 +214,7 @@ public sealed unsafe class PartyListMeterManager : IDisposable
             if (!ShouldShowMember(hudData) || !IsAnchorUsable(hudData.AnchorNode))
                 continue;
 
-            var combatant = ResolveCombatant(hudData, combatants);
+            var combatant = ResolveCombatant(hudData, combatants, isSample);
             if (combatant != null)
                 resolvedCombatants[hudData.HudIndex] = combatant;
         }
@@ -221,7 +260,7 @@ public sealed unsafe class PartyListMeterManager : IDisposable
         }
 
         HideInactiveSlots(activeSlots);
-        ApplyRaidTextNodeSettings(addon);
+        ApplyRaidTextNodeSettings(addon, source);
     }
 
     private void EnsureAttachedNodes(AddonPartyList* addon)
@@ -230,7 +269,7 @@ public sealed unsafe class PartyListMeterManager : IDisposable
             return;
 
         var addonPointer = (nint)addon;
-        if (attachedAddon != 0 && attachedAddon != addonPointer)
+        if (rootNode != null && (rootNode.Node == null || attachedAddon != addonPointer))
             ClearAttachedNodeReferences();
 
         if (rootNode != null && attachedAddon == addonPointer)
@@ -252,12 +291,12 @@ public sealed unsafe class PartyListMeterManager : IDisposable
                 if (Settings.ShowMemberBars)
                     memberBars.Attach(rootNode, index, barStyle);
 
-                var textNode = CreateTextNode();
+                var textNode = new PartyListMeterTextNode();
                 textNode.AttachNode(rootNode);
                 memberTextNodes[index] = textNode;
             }
 
-            raidTextNode = CreateTextNode();
+            raidTextNode = new PartyListMeterTextNode();
             raidTextNode.AttachNode(rootNode);
 
             rootNode.AttachNode(((AtkUnitBase*)addon)->RootNode, NodePosition.AsLastChild);
@@ -270,31 +309,19 @@ public sealed unsafe class PartyListMeterManager : IDisposable
         }
     }
 
-    private static TextNode CreateTextNode()
+    private void UpdateMenuButton(AddonPartyList* addon)
     {
-        var textNode = new TextNode
+        if (menuOverlay == null) return;
+        if (!Settings.ShowContextMenuButton)
         {
-            IsVisible = false,
-        };
-
-        textNode.RemoveNodeFlags(NodeFlags.EmitsEvents, NodeFlags.RespondToMouse, NodeFlags.HasCollision);
-
-        return textNode;
-    }
-
-    private bool ShouldRender()
-    {
-        if (!ShouldBeEnabled())
-            return false;
-
-        if (Settings.HideWhenNoCombatData
-            && !System.Config.General.PreviewEnabled
-            && !System.ActiveMeterService.HasCombatData())
-        {
-            return false;
+            menuOverlay.HideButton();
+            return;
         }
 
-        return true;
+        var unit = (AtkUnitBase*)addon;
+        var anchor = (AtkResNode*)addon->PartyTypeTextNode;
+        var origin = IsAnchorUsable(anchor) ? new Vector2(anchor->ScreenX, anchor->ScreenY) : unit->Position;
+        menuOverlay.ShowButton(origin, GetSafeScale(unit->Scale), Settings);
     }
 
     private static bool IsPartyListUsable(AddonPartyList* addon)
@@ -315,7 +342,7 @@ public sealed unsafe class PartyListMeterManager : IDisposable
     private bool ShouldShowMember(PartyListHudData hudData)
         => hudData.IsSelf ? Settings.ShowSelf : Settings.ShowPartyMembers;
 
-    private Combatant? ResolveCombatant(PartyListHudData hudData, IReadOnlyList<Combatant> combatants)
+    private static Combatant? ResolveCombatant(PartyListHudData hudData, IReadOnlyList<Combatant> combatants, bool isSample)
     {
         if (hudData.IsSelf)
         {
@@ -334,7 +361,7 @@ public sealed unsafe class PartyListMeterManager : IDisposable
                 return namedCombatant;
         }
 
-        return System.Config.General.PreviewEnabled && hudData.HudIndex < combatants.Count
+        return isSample && hudData.HudIndex < combatants.Count
             ? combatants[hudData.HudIndex]
             : null;
     }
@@ -381,17 +408,10 @@ public sealed unsafe class PartyListMeterManager : IDisposable
         if (textNode.Size != textSize) textNode.Size = textSize;
         ApplyMemberTextStyle(textNode, isTopMember ? Settings.TopMemberTextColor : Settings.TextColor);
 
-        if (cachedText[slotIndex] != text)
-        {
-            textNode.String = text;
-            cachedText[slotIndex] = text;
-        }
-
-        textNode.IsVisible = true;
-        textNode.MarkDirty();
+        textNode.ShowText(text, Settings.OpenMenuOnText);
     }
 
-    private void ApplyRaidTextNodeSettings(AddonPartyList* addon)
+    private void ApplyRaidTextNodeSettings(AddonPartyList* addon, IMeterService source)
     {
         var textNode = raidTextNode;
         if (textNode == null || !Settings.ShowRaidDps)
@@ -400,7 +420,7 @@ public sealed unsafe class PartyListMeterManager : IDisposable
             return;
         }
 
-        var encounter = System.ActiveMeterService.GetEncounter();
+        var encounter = source.GetEncounter();
         if (encounter == null)
         {
             HideRaidTextNode();
@@ -425,14 +445,7 @@ public sealed unsafe class PartyListMeterManager : IDisposable
         if (textNode.Size != textSize) textNode.Size = textSize;
         ApplyRaidTextStyle(textNode);
 
-        if (cachedRaidText != text)
-        {
-            textNode.String = text;
-            cachedRaidText = text;
-        }
-
-        textNode.IsVisible = true;
-        textNode.MarkDirty();
+        textNode.ShowText(text, Settings.OpenMenuOnText);
     }
 
     private void ApplyMemberTextStyle(TextNode textNode, Vector4 textColor)
@@ -494,8 +507,22 @@ public sealed unsafe class PartyListMeterManager : IDisposable
         }
     }
 
+    private void HideOverlays()
+    {
+        menuOverlay?.HideButton();
+        System.OverlayManager.PartyPreview?.Controls.Hide();
+    }
+
     private void HideAllNodes()
     {
+        HideOverlays();
+        HideCombatData();
+    }
+
+    private void HideCombatData()
+    {
+        if (rootNode == null || rootNode.Node == null) return;
+
         for (var index = 0; index < memberTextNodes.Length; index++)
         {
             HideMemberSlot(index);
@@ -510,9 +537,7 @@ public sealed unsafe class PartyListMeterManager : IDisposable
             return;
 
         if (memberTextNodes[index] is { } textNode)
-            textNode.IsVisible = false;
-
-        cachedText[index] = null;
+            textNode.HideText();
     }
 
     private void HideMemberSlot(int index)
@@ -524,29 +549,23 @@ public sealed unsafe class PartyListMeterManager : IDisposable
     private void HideRaidTextNode()
     {
         if (raidTextNode is { } textNode)
-            textNode.IsVisible = false;
-
-        cachedRaidText = null;
+            textNode.HideText();
     }
 
     private void DisposeAttachedNodes()
     {
-        rootNode.DisposeLater();
+        if (rootNode != null && rootNode.Node != null) rootNode.DisposeLater();
         ClearAttachedNodeReferences();
     }
 
     private void ClearAttachedNodeReferences()
     {
         rootNode = null;
+        HideOverlays();
         raidTextNode = null;
-        cachedRaidText = null;
         attachedAddon = 0;
         memberBars.ClearReferences();
 
-        for (var index = 0; index < memberTextNodes.Length; index++)
-        {
-            memberTextNodes[index] = null;
-            cachedText[index] = null;
-        }
+        Array.Clear(memberTextNodes);
     }
 }

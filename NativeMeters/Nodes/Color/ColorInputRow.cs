@@ -1,28 +1,27 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using System.Threading.Tasks;
-using AetherBags.Nodes.Color;
 using Dalamud.Utility;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Addons;
-using KamiToolKit.Nodes;
+using KamiToolKit.Core.Interfaces;
+using KamiToolKit.UI.Addons;
+using KamiToolKit.UI.Nodes;
 using NativeMeters.Nodes.Configuration;
 using NativeMeters.Localization;
 
 namespace NativeMeters.Nodes.Color;
 
-public class ColorInputRow : HorizontalListNode
+public class ColorInputRow : ResNode, IConfigurationNavigationNode
 {
     private static ColorPickerAddon? _sharedColorPickerAddon;
     private readonly LabelTextNode labelTextNode;
     private readonly ColorPreviewButtonNode colorPreview;
     private bool isEnabled = true;
 
-    public ColorInputRow()
+    public ColorInputRow(float previewPadding = 6)
     {
-        InitializeColorPicker();
-
-        colorPreview = new ColorPreviewButtonNode { Size = new Vector2(28) };
+        colorPreview = new ColorPreviewButtonNode(previewPadding) { Size = new Vector2(28) };
         labelTextNode = new LabelTextNode
         {
             TextFlags = TextFlags.AutoAdjustNodeSize,
@@ -30,34 +29,36 @@ public class ColorInputRow : HorizontalListNode
             Height = 28,
         };
 
-        var node = colorPreview;
-
-        node.OnClick = () =>
+        colorPreview.OnClick = () =>
         {
             if (!IsEnabled) return;
 
             OpenSharedColorPicker(
                 CurrentColor,
                 DefaultColor,
-                color =>
-                {
-                    CurrentColor = color;
-                    node.Color = color;
-                },
+                color => CurrentColor = color,
+                () => !IsDisposed,
                 OnColorConfirmed,
                 OnColorPreviewed,
                 OnColorCanceled);
         };
 
         colorPreview.AttachNode(this);
-        labelTextNode.AttachNode(this);
+        labelTextNode.AttachNode(colorPreview);
+    }
+
+    public IEnumerable<INavigationTarget> GetNavigationTargets()
+    {
+        yield return colorPreview;
     }
 
     protected override void OnSizeChanged()
     {
         base.OnSizeChanged();
+        if (Width <= 0 || Height <= 0) return;
         var previewSize = Math.Min(Height, 28.0f);
-        ConfigurationLayout.SetSize(colorPreview, new Vector2(previewSize));
+        ConfigurationLayout.SetSize(colorPreview,
+            new Vector2(Math.Min(Width, previewSize + labelTextNode.Width), previewSize));
         labelTextNode.X = previewSize;
         labelTextNode.Height = Height;
     }
@@ -81,7 +82,6 @@ public class ColorInputRow : HorizontalListNode
             isEnabled = value;
             colorPreview.IsEnabled = value;
             colorPreview.Alpha = value ? 1.0f : 0.45f;
-            labelTextNode.Alpha = value ? 1.0f : 0.45f;
         }
     }
 
@@ -89,49 +89,38 @@ public class ColorInputRow : HorizontalListNode
         Vector4 currentColor,
         Vector4 defaultColor,
         Action<Vector4> applyColor,
+        Func<bool> ownerIsAlive,
         Action<Vector4>? onColorConfirmed,
         Action<Vector4>? onColorPreviewed,
         Action<Vector4>? onColorCanceled)
     {
-        InitializeColorPicker();
-
-        var snapshot = currentColor;
-
-        if (_sharedColorPickerAddon is not null)
+        if (_sharedColorPickerAddon is { AddonId: not 0 } active)
         {
-            _sharedColorPickerAddon.InitialColor = snapshot;
-            _sharedColorPickerAddon.DefaultColor = defaultColor;
-            _sharedColorPickerAddon.Toggle();
-
-            _sharedColorPickerAddon.OnColorConfirmed = color =>
-            {
-                applyColor(color);
-                onColorConfirmed?.Invoke(color);
-            };
-
-            _sharedColorPickerAddon.OnColorPreviewed = color =>
-            {
-                applyColor(color);
-                onColorPreviewed?.Invoke(color);
-            };
-
-            _sharedColorPickerAddon.OnColorCancelled = () =>
-            {
-                applyColor(snapshot);
-                onColorCanceled?.Invoke(snapshot);
-            };
+            if (active.IsOpen) active.Close();
+            return;
         }
-    }
 
-    private static void InitializeColorPicker() {
-        if (_sharedColorPickerAddon is not null) return;
-
+        _sharedColorPickerAddon?.Dispose();
         var (title, subtitle) = Loc.GetWindowHeader("WindowColorPicker");
-        _sharedColorPickerAddon = new ColorPickerAddon {
+        _sharedColorPickerAddon = new ColorPickerAddon
+        {
             InternalName = "ColorPicker_NativeMeters",
             Title = title,
             Subtitle = subtitle is null ? null : subtitle,
+            InitialColor = currentColor,
+            DefaultColor = defaultColor,
+            OnColorConfirmed = color => Apply(color, onColorConfirmed),
+            OnColorPreviewed = color => Apply(color, onColorPreviewed),
+            OnColorCancelled = () => Apply(currentColor, onColorCanceled),
         };
+        _sharedColorPickerAddon.Open();
+
+        void Apply(Vector4 color, Action<Vector4>? changed)
+        {
+            if (!ownerIsAlive()) return;
+            applyColor(color);
+            changed?.Invoke(color);
+        }
     }
 
     public static async ValueTask DisposeSharedColorPicker()
@@ -158,6 +147,8 @@ public class ColorInputRow : HorizontalListNode
         {
             field = value;
             labelTextNode.String = value;
+            labelTextNode.Width = labelTextNode.GetTextDrawSize(false).X;
+            OnSizeChanged();
         }
     }
 

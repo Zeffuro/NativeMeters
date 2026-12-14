@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using Dalamud.Plugin.Services;
-using KamiToolKit.BaseTypes;
+using KamiToolKit.Core.Primitives;
 using NativeMeters.Services;
 
 namespace NativeMeters.Extensions;

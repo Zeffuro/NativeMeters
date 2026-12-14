@@ -6,6 +6,7 @@ namespace NativeMeters.Services;
 
 public class Service
 {
+    [PluginService] public static IContextMenu ContextMenu { get; private set; } = null!;
     [PluginService] public static IChatGui ChatGui { get; private set; } = null!;
     [PluginService] public static IClientState ClientState { get; private set; } = null!;
     [PluginService] public static ICommandManager CommandManager { get; private set; } = null!;
@@ -24,6 +25,7 @@ public class Service
 
     public static void Clear()
     {
+        ContextMenu = null!;
         ChatGui = null!;
         ClientState = null!;
         CommandManager = null!;

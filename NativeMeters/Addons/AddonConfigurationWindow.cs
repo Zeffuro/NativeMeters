@@ -1,13 +1,16 @@
 using System;
-using System.Collections.Generic;
 using System.Numerics;
 using System.Threading.Tasks;
 using Dalamud.Utility;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.BaseTypes;
-using KamiToolKit.Nodes;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Nodes.Components;
+using KamiToolKit.UI.Nodes.Layout;
 using NativeMeters.Configuration.Persistence;
 using NativeMeters.Localization;
+using NativeMeters.Nodes.Configuration;
 using NativeMeters.Nodes.Configuration.Connection;
 using NativeMeters.Nodes.Configuration.General;
 using NativeMeters.Nodes.Configuration.Meter;
@@ -20,6 +23,20 @@ namespace NativeMeters.Addons;
 
 public class AddonConfigurationWindow : NativeAddon
 {
+    private sealed class WindowLayout : VerticalListNode
+    {
+        protected override void AssignNavigationIndices(ref int currentIndex)
+        {
+            var headerIndex = (int)ConfigurationNavigation.PreviewIndex;
+            foreach (var node in Nodes)
+            {
+                if (node is TabbedContentNode) AssignNavigationIndex(node, ref currentIndex);
+                else AssignNavigationIndex(node, ref headerIndex);
+            }
+        }
+    }
+
+    private readonly MeterPreviewAddon preview;
     private readonly MeterImportConfirmationAddon meterImportConfirmation;
     private readonly AddMeterDialogAddon addMeterDialog = new()
     {
@@ -29,27 +46,27 @@ public class AddonConfigurationWindow : NativeAddon
         RememberClosePosition = false,
     };
 
-    private TabBarNode tabBarNode = null!;
-
-    private GeneralScrollingAreaNode generalScrollingAreaNode = null!;
-    private ConnectionScrollingAreaNode connectionScrollingAreaNode = null!;
-    private PartyListScrollingAreaNode partyListScrollingAreaNode = null!;
-    private MeterManagementNode meterManagementNode = null!;
-    private ColorConfigurationNode colorConfigurationNode = null!;
-    private VisibilityScrollingAreaNode visibilityScrollingAreaNode = null!;
-
-    private readonly List<NodeBase> tabContent = new();
+    private GeneralScrollingAreaNode general = null!;
+    private ConfigurationController? controller;
     private volatile bool isDisposing;
     private bool reopenForLanguageChange;
     private float languageChangeScrollPosition;
 
     public AddonConfigurationWindow()
     {
+        preview = new MeterPreviewAddon(this)
+        {
+            InternalName = "NativeMetersPreview",
+            Title = Loc.GetWindowHeader("PreviewAll").Title,
+            Size = new Vector2(280, 120),
+            EnableContextMenu = false,
+        };
+
         meterImportConfirmation = new MeterImportConfirmationAddon(this)
         {
             InternalName = "NativeMetersImportConfirm",
             Title = Loc.GetWindowHeader("WindowImportMeter").Title,
-            Size = new Vector2(456, 134),
+            Size = new Vector2(456, 170),
             RememberClosePosition = false,
             EnableContextMenu = false,
             DepthLayer = 6,
@@ -63,97 +80,81 @@ public class AddonConfigurationWindow : NativeAddon
         if (!isLanguageReopen) System.OverlayManager?.CancelPlacement();
 
         this.SetLocalizedTitle("WindowConfiguration");
-        var tabContentY = ContentStartPosition.Y + 40;
-        var tabContentHeight = ContentSize.Y - 40;
+        const float headerY = 7;
+        var headerHeight = ContentStartPosition.Y - headerY;
+        var window = new NodeBuilder<WindowLayout>();
+        var layout = window.Build();
+        layout.Position = new Vector2(ContentStartPosition.X, headerY);
+        layout.Size = ContentSize + new Vector2(0, headerHeight);
+        window.HorizontalList(row => row
+                .Spacer(30)
+                .TextButton(Loc.Get("GeneralPreview"), preview.TogglePreview, button => button.Width = 108),
+                row =>
+                {
+                    row.FitHeight = false;
+                    row.Height = headerHeight;
+                    row.Alignment = HorizontalListAnchor.Right;
+                })
+            .TabbedContent(BuildTabs, out var tabs);
 
-        tabContent.Clear();
-
-        tabBarNode = new TabBarNode
-        {
-            Position = ContentStartPosition,
-            Size = ContentSize with { Y = 24 },
-            IsVisible = true,
-            NavIndex = 1,
-            NavDown = 6,
-        };
-        tabBarNode.AttachNode(this);
-
-        generalScrollingAreaNode = new GeneralScrollingAreaNode(ChangeLanguage)
-        {
-            Position = ContentStartPosition with { Y = tabContentY },
-            Size = ContentSize with { Y = tabContentHeight },
-            IsVisible = true,
-        };
-        generalScrollingAreaNode.AttachNode(this);
-
-        connectionScrollingAreaNode = new ConnectionScrollingAreaNode
-        {
-            Position = ContentStartPosition with { Y = tabContentY },
-            Size = ContentSize with { Y = tabContentHeight },
-            IsVisible = false,
-        };
-        connectionScrollingAreaNode.AttachNode(this);
-
-        partyListScrollingAreaNode = new PartyListScrollingAreaNode
-        {
-            Position = ContentStartPosition with { Y = tabContentY },
-            Size = ContentSize with { Y = tabContentHeight },
-            IsVisible = false,
-        };
-        partyListScrollingAreaNode.AttachNode(this);
-
-        meterManagementNode = new MeterManagementNode(addMeterDialog, meterImportConfirmation)
-        {
-            Position = ContentStartPosition with { Y = tabContentY },
-            Size = ContentSize with { Y = tabContentHeight },
-            IsVisible = false,
-        };
-        meterManagementNode.AttachNode(this);
-
-        colorConfigurationNode = new ColorConfigurationNode
-        {
-            Position = ContentStartPosition with { Y = tabContentY },
-            Size = ContentSize with { Y = tabContentHeight },
-            IsVisible = false,
-        };
-        colorConfigurationNode.AttachNode(this);
-
-        visibilityScrollingAreaNode = new VisibilityScrollingAreaNode
-        {
-            Position = ContentStartPosition with { Y = tabContentY },
-            Size = ContentSize with { Y = tabContentHeight },
-            IsVisible = false,
-        };
-        visibilityScrollingAreaNode.AttachNode(this);
-
-        tabContent.Add(generalScrollingAreaNode);
-        tabContent.Add(connectionScrollingAreaNode);
-        tabContent.Add(partyListScrollingAreaNode);
-        tabContent.Add(meterManagementNode);
-        tabContent.Add(colorConfigurationNode);
-        tabContent.Add(visibilityScrollingAreaNode);
-
-        tabBarNode.AddTab(Loc.Get("TabGeneral"), () => SwitchTab(0));
-        tabBarNode.AddTab(Loc.Get("TabConnection"), () => SwitchTab(1));
-        tabBarNode.AddTab(Loc.Get("TabPartyList"), () => SwitchTab(2));
-        tabBarNode.AddTab(Loc.Get("TabMeters"), () => SwitchTab(3));
-        tabBarNode.AddTab(Loc.Get("TabColors"), () => SwitchTab(4));
-        tabBarNode.AddTab(Loc.Get("TabVisibility"), () => SwitchTab(5));
-
+        layout.AttachNode(this);
+        controller = new ConfigurationController(tabs);
+        controller.ShowPage(general);
         base.OnSetup(addon, atkValueSpan);
 
         if (isLanguageReopen)
         {
-            var scrollBar = generalScrollingAreaNode.ScrollBarNode;
+            preview.RefreshLanguage();
+            var scrollBar = general.ScrollBarNode;
             scrollBar.ScrollPosition = Math.Clamp(languageChangeScrollPosition, 0, scrollBar.ScrollMaxPosition);
         }
 
         addon->UldManager.SetupTextRecursive();
     }
 
+    private void BuildTabs(TabbedContentBuilder builder)
+    {
+        const float gap = 16;
+        AddPage("TabGeneral", () => general = new GeneralScrollingAreaNode(ChangeLanguage));
+        AddPage("TabConnection", () => new ConnectionScrollingAreaNode());
+        AddPage("TabPartyList", () => new PartyListScrollingAreaNode());
+        MeterManagementNode meters = null!;
+        builder.AddTab(Loc.Get("TabMeters"), page =>
+        {
+            meters = new MeterManagementNode(addMeterDialog, meterImportConfirmation);
+            page.Spacer(gap).AddNode(meters);
+        }, onTabChanged: () =>
+        {
+            meters.UpdateLayout();
+            controller?.ShowMeters(meters);
+        });
+        AddPage("TabColors", () => new ColorConfigurationNode());
+        AddPage("TabVisibility", () => new VisibilityScrollingAreaNode());
+
+        void AddPage(string key, Func<ScrollingNode<VerticalListNode>> create)
+        {
+            ScrollingNode<VerticalListNode> area = null!;
+            builder.AddTab(Loc.Get(key), page =>
+            {
+                area = create();
+                area.LayoutFill = LayoutFill.Vertical;
+                page.Spacer(gap).AddNode(area);
+            }, onTabChanged: () =>
+            {
+                meterImportConfirmation.Cancel();
+                area.UpdateLayout();
+                controller?.ShowPage(area);
+            });
+        }
+    }
+
+    protected override unsafe void OnUpdate(AtkUnitBase* addon)
+    {
+        if (IsOpen && !isDisposing) controller?.Update(addon);
+    }
+
     private void ChangeLanguage(string? language)
     {
-        // The dropdown still uses its native nodes after invoking this callback.
         _ = Service.Framework.RunOnTick(() =>
         {
             if (!CanReopen() || Loc.LanguageOverride == language) return;
@@ -164,7 +165,7 @@ public class AddonConfigurationWindow : NativeAddon
 
             if (!IsOpen || reopenForLanguageChange) return;
 
-            languageChangeScrollPosition = generalScrollingAreaNode.ScrollBarNode.ScrollPosition;
+            languageChangeScrollPosition = general.ScrollBarNode.ScrollPosition;
             reopenForLanguageChange = true;
             Close();
         }, delayTicks: 1);
@@ -181,7 +182,11 @@ public class AddonConfigurationWindow : NativeAddon
         if (InternalAddon is null)
         {
             Open();
-            if (InternalAddon is null) reopenForLanguageChange = false;
+            if (InternalAddon is null)
+            {
+                reopenForLanguageChange = false;
+                ClosePreview();
+            }
         }
         else if (ticksRemaining > 0)
         {
@@ -190,54 +195,19 @@ public class AddonConfigurationWindow : NativeAddon
         else
         {
             reopenForLanguageChange = false;
+            ClosePreview();
             Service.Logger.Warning("The settings window did not finish closing after the language changed.");
         }
     }
 
+    internal void ClosePreview() => preview.Stop();
+
     internal void CancelLanguageReopen() => isDisposing = true;
-
-    private void SwitchTab(int index)
-    {
-        if (index != 3) meterImportConfirmation.Cancel();
-        for (var i = 0; i < tabContent.Count; i++)
-        {
-            var isSelected = i == index;
-            tabContent[i].IsVisible = isSelected;
-
-            if (isSelected)
-            {
-                RecalculateTabContent(i);
-            }
-        }
-    }
-
-    private void RecalculateTabContent(int index)
-    {
-        switch (index)
-        {
-            case 0:
-                generalScrollingAreaNode.RecalculateSizes();
-                break;
-            case 1:
-                connectionScrollingAreaNode.RecalculateSizes();
-                break;
-            case 2:
-                partyListScrollingAreaNode.RecalculateSizes();
-                break;
-            case 3:
-                meterManagementNode.RecalculateLayout();
-                break;
-            case 4:
-                colorConfigurationNode.RecalculateSizes();
-                break;
-            case 5:
-                visibilityScrollingAreaNode.RecalculateSizes();
-                break;
-        }
-    }
 
     protected override unsafe void OnFinalize(AtkUnitBase* addon)
     {
+        controller = null;
+        general = null!;
         meterImportConfirmation.Cancel();
         addMeterDialog.OnMeterCreated = null;
 
@@ -248,28 +218,15 @@ public class AddonConfigurationWindow : NativeAddon
             return;
         }
 
-        var config = System.Config;
-        if (config is not null)
-        {
-            config.General.PreviewEnabled = false;
-        }
-
-        if (Service.Framework is not null)
-        {
-            System.OverlayManager?.UpdateActiveService();
-            System.PartyListMeterManager?.UpdateSettings();
-        }
-
-        if (config is not null)
-        {
-            ConfigRepository.Save(config);
-        }
+        ClosePreview();
+        if (System.Config is { } config) ConfigRepository.Save(config);
 
         base.OnFinalize(addon);
     }
 
     protected override unsafe void OnHide(AtkUnitBase* addon)
     {
+        if (!reopenForLanguageChange || !CanReopen()) ClosePreview();
         meterImportConfirmation.Cancel();
         addMeterDialog.Close();
         System.TextFlagsPickerAddon?.Close();
@@ -279,6 +236,7 @@ public class AddonConfigurationWindow : NativeAddon
     public override void Dispose()
     {
         CancelLanguageReopen();
+        preview.Dispose();
         meterImportConfirmation.Dispose();
         addMeterDialog.Close();
         System.TextFlagsPickerAddon?.Close();
@@ -296,6 +254,7 @@ public class AddonConfigurationWindow : NativeAddon
             return;
         }
 
+        await preview.DisposeAsync();
         await addMeterDialog.CloseAsync();
         await meterImportConfirmation.DisposeAsync();
         if (System.TextFlagsPickerAddon is not null)

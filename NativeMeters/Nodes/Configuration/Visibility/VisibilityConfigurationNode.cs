@@ -1,254 +1,65 @@
-using KamiToolKit.Nodes;
-using NativeMeters.Localization;
+using System;
+using KamiToolKit.Controls.Builders;
 using NativeMeters.Configuration.Persistence;
-using CheckboxNode = NativeMeters.Nodes.Input.SyncedCheckboxNode;
+using NativeMeters.Localization;
 
 namespace NativeMeters.Nodes.Configuration.Visibility;
 
-internal sealed class VisibilityConfigurationNode : TabbedVerticalListNode
+internal static class VisibilityConfigurationNode
 {
-    public VisibilityConfigurationNode()
+    public static IndentedListNode Build()
     {
         var config = System.Config.Visibility;
+        var builder = new NodeBuilder<IndentedListNode>();
+        var list = builder.Build();
+        list.ItemSpacing = 2;
+        list.CheckboxHeight = 18;
 
-        ItemSpacing = 2;
-        FitWidth = true;
+        builder.CategoryLabel(Loc.Get("VisibilityGeneral"), out var visibilityGeneralLabel);
+        visibilityGeneralLabel.Height = 18;
+        list.AddTab(1);
+        Toggle("VisibilityWithHud", config.HideWithNativeUi, value => config.HideWithNativeUi = value);
+        list.SubtractTab(1);
 
-        AddNode(new CategoryTextNode
+        builder.Spacer(ConfigurationLayout.SectionSpacing);
+        builder.CategoryLabel(Loc.Get("VisibilityHideConditions"), out var visibilityHideConditionsLabel);
+        visibilityHideConditionsLabel.Height = 18;
+        list.AddTab(1);
+        Toggle("VisibilityOutOfCombat", config.HideOutsideOfCombat, value => config.HideOutsideOfCombat = value);
+        Toggle("VisibilityInCombat", config.HideInCombat, value => config.HideInCombat = value);
+        Toggle("VisibilityGoldSaucer", config.HideInGoldSaucer, value => config.HideInGoldSaucer = value);
+        Toggle("VisibilityFullHp", config.HideWhileFullHp, value => config.HideWhileFullHp = value);
+        Toggle("VisibilityInDuty", config.HideWhenInDuty, value => config.HideWhenInDuty = value);
+        Toggle("VisibilitySanctuary", config.HideInSanctuary, value => config.HideInSanctuary = value);
+        Toggle("VisibilityPvp", config.HideInPvP, value => config.HideInPvP = value, Loc.Get("VisibilityPvpHelp"));
+        Toggle("VisibilityPerforming", config.HideWhilePerforming, value => config.HideWhilePerforming = value);
+        Toggle("VisibilityCutscene", config.HideInCutscene, value => config.HideInCutscene = value);
+        Toggle("VisibilityCrafting", config.HideWhenCrafting, value => config.HideWhenCrafting = value);
+        Toggle("VisibilityGathering", config.HideWhenGathering, value => config.HideWhenGathering = value);
+        list.SubtractTab(1);
+
+        builder.Spacer(ConfigurationLayout.SectionSpacing);
+        builder.CategoryLabel(Loc.Get("VisibilityAlwaysConditions"), out var visibilityAlwaysConditionsLabel);
+        visibilityAlwaysConditionsLabel.Height = 18;
+        list.AddTab(1);
+        Toggle("VisibilityAlwaysDuty", config.AlwaysShowWhenInDuty, value => config.AlwaysShowWhenInDuty = value);
+        Toggle("VisibilityAlwaysDrawn", config.AlwaysShowWhenWeaponDrawn,
+            value => config.AlwaysShowWhenWeaponDrawn = value);
+        Toggle("VisibilityAlwaysParty", config.AlwaysShowWhileInParty, value => config.AlwaysShowWhileInParty = value);
+        Toggle("VisibilityAlwaysPvp", config.AlwaysShowWhileInPvP, value => config.AlwaysShowWhileInPvP = value);
+        Toggle("VisibilityAlwaysTarget", config.AlwaysShowWhileTargetExists,
+            value => config.AlwaysShowWhileTargetExists = value);
+        list.UpdateLayout();
+        return list;
+
+        void Toggle(string key, bool current, Action<bool> set, string? tooltip = null)
         {
-            Height = 18,
-            String = Loc.Get("VisibilityGeneral"),
-        });
-
-        AddNode(1, new CheckboxNode
-        {
-            Size = Size with { Y = 18 },
-            IsVisible = true,
-            String = Loc.Get("VisibilityWithHud"),
-            IsChecked = config.HideWithNativeUi,
-            OnClick = isChecked =>
+            builder.Checkbox(Loc.Get(key), current, value =>
             {
-                config.HideWithNativeUi = isChecked;
+                set(value);
                 ConfigRepository.Save(System.Config);
-            }
-        });
-
-        AddNode(new ResNode { Height = 10 });
-
-        AddNode(new CategoryTextNode
-        {
-            Height = 18,
-            String = Loc.Get("VisibilityHideConditions"),
-        });
-
-        AddNode(1, [
-            new CheckboxNode
-            {
-                Size = Size with { Y = 18 },
-                IsVisible = true,
-                String = Loc.Get("VisibilityOutOfCombat"),
-                IsChecked = config.HideOutsideOfCombat,
-                OnClick = isChecked =>
-                {
-                    config.HideOutsideOfCombat = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-            new CheckboxNode
-            {
-                Size = Size with { Y = 18 },
-                IsVisible = true,
-                String = Loc.Get("VisibilityInCombat"),
-                IsChecked = config.HideInCombat,
-                OnClick = isChecked =>
-                {
-                    config.HideInCombat = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-            new CheckboxNode
-            {
-                Size = Size with { Y = 18 },
-                IsVisible = true,
-                String = Loc.Get("VisibilityGoldSaucer"),
-                IsChecked = config.HideInGoldSaucer,
-                OnClick = isChecked =>
-                {
-                    config.HideInGoldSaucer = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-            new CheckboxNode
-            {
-                Size = Size with { Y = 18 },
-                IsVisible = true,
-                String = Loc.Get("VisibilityFullHp"),
-                IsChecked = config.HideWhileFullHp,
-                OnClick = isChecked =>
-                {
-                    config.HideWhileFullHp = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-            new CheckboxNode
-            {
-                Size = Size with { Y = 18 },
-                IsVisible = true,
-                String = Loc.Get("VisibilityInDuty"),
-                IsChecked = config.HideWhenInDuty,
-                OnClick = isChecked =>
-                {
-                    config.HideWhenInDuty = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-            new CheckboxNode
-            {
-                Size = Size with { Y = 18 },
-                IsVisible = true,
-                String = Loc.Get("VisibilitySanctuary"),
-                IsChecked = config.HideInSanctuary,
-                OnClick = isChecked =>
-                {
-                    config.HideInSanctuary = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-            new CheckboxNode
-            {
-                Size = Size with { Y = 18 },
-                IsVisible = true,
-                String = Loc.Get("VisibilityPvp"),
-                IsChecked = config.HideInPvP,
-                TextTooltip = Loc.Get("VisibilityPvpHelp"),
-                OnClick = isChecked =>
-                {
-                    config.HideInPvP = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-            new CheckboxNode
-            {
-                Size = Size with { Y = 18 },
-                IsVisible = true,
-                String = Loc.Get("VisibilityPerforming"),
-                IsChecked = config.HideWhilePerforming,
-                OnClick = isChecked =>
-                {
-                    config.HideWhilePerforming = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-            new CheckboxNode
-            {
-                Size = Size with { Y = 18 },
-                IsVisible = true,
-                String = Loc.Get("VisibilityCutscene"),
-                IsChecked = config.HideInCutscene,
-                OnClick = isChecked =>
-                {
-                    config.HideInCutscene = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-            new CheckboxNode
-            {
-                Size = Size with { Y = 18 },
-                IsVisible = true,
-                String = Loc.Get("VisibilityCrafting"),
-                IsChecked = config.HideWhenCrafting,
-                OnClick = isChecked =>
-                {
-                    config.HideWhenCrafting = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-            new CheckboxNode
-            {
-                Size = Size with { Y = 18 },
-                IsVisible = true,
-                String = Loc.Get("VisibilityGathering"),
-                IsChecked = config.HideWhenGathering,
-                OnClick = isChecked =>
-                {
-                    config.HideWhenGathering = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-        ]);
-
-        AddNode(new ResNode { Height = 10 });
-
-        AddNode(new CategoryTextNode
-        {
-            Height = 18,
-            String = Loc.Get("VisibilityAlwaysConditions"),
-        });
-
-        AddNode(1, [
-            new CheckboxNode
-            {
-                Size = Size with { Y = 18 },
-                IsVisible = true,
-                String = Loc.Get("VisibilityAlwaysDuty"),
-                IsChecked = config.AlwaysShowWhenInDuty,
-                OnClick = isChecked =>
-                {
-                    config.AlwaysShowWhenInDuty = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-            new CheckboxNode
-            {
-                Size = Size with { Y = 18 },
-                IsVisible = true,
-                String = Loc.Get("VisibilityAlwaysDrawn"),
-                IsChecked = config.AlwaysShowWhenWeaponDrawn,
-                OnClick = isChecked =>
-                {
-                    config.AlwaysShowWhenWeaponDrawn = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-            new CheckboxNode
-            {
-                Size = Size with { Y = 18 },
-                IsVisible = true,
-                String = Loc.Get("VisibilityAlwaysParty"),
-                IsChecked = config.AlwaysShowWhileInParty,
-                OnClick = isChecked =>
-                {
-                    config.AlwaysShowWhileInParty = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-            new CheckboxNode
-            {
-                Size = Size with { Y = 18 },
-                IsVisible = true,
-                String = Loc.Get("VisibilityAlwaysPvp"),
-                IsChecked = config.AlwaysShowWhileInPvP,
-                OnClick = isChecked =>
-                {
-                    config.AlwaysShowWhileInPvP = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-            new CheckboxNode
-            {
-                Size = Size with { Y = 18 },
-                IsVisible = true,
-                String = Loc.Get("VisibilityAlwaysTarget"),
-                IsChecked = config.AlwaysShowWhileTargetExists,
-                OnClick = isChecked =>
-                {
-                    config.AlwaysShowWhileTargetExists = isChecked;
-                    ConfigRepository.Save(System.Config);
-                }
-            },
-        ]);
-
-        SubtractTab(1);
-        RecalculateLayout();
+            }, out var checkbox);
+            if (tooltip != null) checkbox.TextTooltip = tooltip;
+        }
     }
 }

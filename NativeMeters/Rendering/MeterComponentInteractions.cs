@@ -1,6 +1,7 @@
+using BackgroundTextNode = NativeMeters.Nodes.BackgroundTextNode;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.BaseTypes;
-using KamiToolKit.BaseTypes.ComponentNode;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Nodes;
 using NativeMeters.Nodes;
 using NativeMeters.Nodes.Components;
 

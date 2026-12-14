@@ -1,41 +1,30 @@
 using System;
-using System.Numerics;
 using System.Linq;
-using KamiToolKit.BaseTypes;
-using KamiToolKit.Nodes;
-using NativeMeters.Localization;
-using NativeMeters.Nodes.Color;
-using NativeMeters.Nodes.Configuration;
-using NativeMeters.Nodes.LayoutNodes;
-using NativeMeters.Services;
+using System.Numerics;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Components;
 using Lumina.Excel.Sheets;
 using NativeMeters.Configuration.Persistence;
+using NativeMeters.Localization;
 using NativeMeters.Models;
+using NativeMeters.Nodes.Color;
+using NativeMeters.Services;
 
 namespace NativeMeters.Nodes.Configuration.General;
 
-public sealed class ColorConfigurationNode : ScrollingNode<VerticalListNode>
+public sealed class ColorConfigurationNode : ConfigurationScrollingAreaNode
 {
-    private const int FirstContentNavIndex = 6;
-    private const float ChildIndent = 8.0f;
+    public ColorConfigurationNode() : base(5, BuildColors()) { }
 
-    private readonly CollapsingHeaderNode roleCategory;
-    private readonly CollapsingHeaderNode jobCategory;
-
-    public int TabBarNavIndex { get; set; } = 4;
-
-    public ColorConfigurationNode()
+    private static ConfigurationPageNode BuildColors()
     {
         var config = System.Config.General;
-        ContentNode.ItemSpacing = 10;
-        ContentNode.FitContents = true;
-
-        roleCategory = new CollapsingHeaderNode
-        {
-            String = Loc.Get("ColorsRole"),
-            IsCollapsed = false,
-            OnToggle = _ => RecalculateSizes()
-        };
+        var builder = new NodeBuilder<ConfigurationPageNode>();
+        builder.CategoryLabel(Loc.Get("ColorsRole"), out var colorsRoleLabel);
+        colorsRoleLabel.Height = 18;
 
         var roleDefinitions = new (RoleType Role, string Label, Vector4 Current, Vector4 Default, Action<Vector4> Setter)[]
         {
@@ -45,38 +34,13 @@ public sealed class ColorConfigurationNode : ScrollingNode<VerticalListNode>
             (RoleType.Other, Loc.Get("ColorsOther"), config.OtherColor, JobColorMaps.DefaultColors[0], c => config.OtherColor = c)
         };
 
-        foreach (var def in roleDefinitions)
+        foreach (var role in roleDefinitions)
         {
-            var roleRow = new HorizontalListNode { Size = new Vector2(400, 30), ItemSpacing = 6 };
-
-            roleRow.AddNode(new RoleIconNode
-            {
-                Role = def.Role,
-                Size = new Vector2(24, 24),
-                Y = 3,
-            });
-
-            roleRow.AddNode(new ColorInputRow
-            {
-                Label = def.Label,
-                Size = new Vector2(300, 28),
-                DefaultColor = def.Default,
-                CurrentColor = def.Current,
-                OnColorConfirmed = c => { def.Setter(c); ConfigRepository.Save(System.Config); },
-                OnColorPreviewed = c => def.Setter(c),
-                OnColorCanceled = c => def.Setter(c),
-            });
-
-            AddIndentedNode(roleCategory, roleRow);
+            AddColor(new RoleIconNode { Role = role.Role }, role.Label, role.Current, role.Default, role.Setter);
         }
 
-
-        jobCategory = new CollapsingHeaderNode {
-            String = Loc.Get("ColorsJob"),
-            IsCollapsed = false,
-            OnToggle = _ => RecalculateSizes()
-        };
-
+        builder.Spacer(ConfigurationLayout.SectionSpacing).CategoryLabel(Loc.Get("ColorsJob"), out var colorsJobLabel);
+        colorsJobLabel.Height = 18;
         var jobs = Service.DataManager.GetExcelSheet<ClassJob>()
             .Where(classJob => classJob.JobIndex > 0 && classJob.Role != 0)
             .OrderBy(GetJobPriority)
@@ -86,82 +50,63 @@ public sealed class ColorConfigurationNode : ScrollingNode<VerticalListNode>
         foreach (var job in jobs)
         {
             var jobId = job.RowId;
-            var jobRow = new HorizontalListNode
+            var icon = new IconImageNode
             {
-                Size = new Vector2(400, 30),
-                ItemSpacing = 8
-            };
-
-            jobRow.AddNode(new IconImageNode {
-                Size = new Vector2(24, 24),
+                Size = new Vector2(24),
                 IconId = JobIconMaps.GetIcon(jobId, JobIconType.Default),
-                FitTexture = true
-            });
-
-            jobRow.AddNode(new ColorInputRow {
-                Label = GameNames.JobName(job),
-                Size = new Vector2(300, 28),
-                DefaultColor = JobColorMaps.DefaultColors.TryGetValue(jobId, out var def) ? def : config.OtherColor,
-                CurrentColor = config.JobColors.TryGetValue(jobId, out var color) ? color : config.OtherColor,
-                OnColorConfirmed = c => { config.JobColors[jobId] = c; ConfigRepository.Save(System.Config); },
-                OnColorPreviewed = c => config.JobColors[jobId] = c,
-                OnColorCanceled = c => config.JobColors[jobId] = c,
-            });
-
-            AddIndentedNode(jobCategory, jobRow);
+                FitTexture = true,
+            };
+            AddColor(icon, GameNames.JobName(job),
+                config.JobColors.TryGetValue(jobId, out var current) ? current : config.OtherColor,
+                JobColorMaps.DefaultColors.TryGetValue(jobId, out var fallback) ? fallback : config.OtherColor,
+                color => config.JobColors[jobId] = color);
         }
 
-        ContentNode.AddNode([roleCategory, jobCategory]);
+        return builder.Build();
 
-        RecalculateConfigurationLayout();
+        void AddColor(NodeBase icon, string label, Vector4 current, Vector4 fallback, Action<Vector4> set)
+        {
+            var inset = (24 - icon.Width) / 2;
+            icon.Y = (24 - icon.Height) / 2;
+            var input = new ColorInputRow(previewPadding: 3)
+            {
+                Size = new Vector2(300, 24),
+                Label = label,
+                DefaultColor = fallback,
+                CurrentColor = current,
+                OnColorConfirmed = color =>
+                {
+                    set(color);
+                    ConfigRepository.Save(System.Config);
+                },
+                OnColorPreviewed = set,
+                OnColorCanceled = set,
+            };
+
+            builder.HorizontalList(row => row
+                .Spacer(8 + inset)
+                .AddNode(icon)
+                .Spacer(6 + inset)
+                .AddNode(input), layout =>
+                {
+                    layout.FitHeight = false;
+                    layout.Height = 24;
+                    layout.LayoutFill = LayoutFill.Disabled;
+                });
+        }
     }
 
-    private static int GetJobPriority(ClassJob job) {
+    private static int GetJobPriority(ClassJob job)
+    {
         if (job.RowId == 36) return 6; // Blue Mage
-        return job.Role switch {
+
+        return job.Role switch
+        {
             1 => 1, // Tank
             4 => 2, // Healer
             2 => 3, // Melee
-            3 => job.PrimaryStat == 4 ? 5 : 4, // Caster(4) vs Phys Range(5)
+            3 => job.PrimaryStat == 4 ? 5 : 4,
             _ => 7,
         };
-    }
-
-    protected override void OnSizeChanged()
-    {
-        using var layoutVisibility = new LayoutVisibilityScope(ContentNode);
-        base.OnSizeChanged();
-
-        float listWidth = Math.Max(0, Width - 16.0f);
-        ContentNode.Width = listWidth;
-
-        if (roleCategory != null) ApplyCategoryLayout(roleCategory, listWidth);
-        if (jobCategory != null) ApplyCategoryLayout(jobCategory, listWidth);
-
-        RecalculateConfigurationLayout();
-    }
-
-    private static void AddIndentedNode(CollapsingHeaderNode category, NodeBase node)
-    {
-        node.X = ChildIndent;
-        category.AddNode(node);
-    }
-
-    private static void ApplyCategoryLayout(CollapsingHeaderNode category, float width)
-    {
-        category.Width = width;
-
-        foreach (var node in category.Nodes)
-        {
-            node.X = ChildIndent;
-            node.Width = Math.Max(0.0f, width - ChildIndent);
-        }
-
-        category.RecalculateLayout();
-    }
-
-    private void RecalculateConfigurationLayout()
-    {
-        ConfigurationNavigation.Apply(ContentNode, FirstContentNavIndex, TabBarNavIndex, TabBarNavIndex);
     }
 }

@@ -3,43 +3,40 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Enums;
-using KamiToolKit.Nodes;
-using KamiToolKit.Nodes.Simplified;
+using KamiToolKit.Controls.Builders;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.Core.Interfaces;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Components;
+using KamiToolKit.UI.Nodes.Layout;
 using NativeMeters.Configuration;
 using NativeMeters.Configuration.Persistence;
-using NativeMeters.Nodes.LayoutNodes;
-using NativeMeters.Services;
-using Lumina.Text.ReadOnly;
 using NativeMeters.Localization;
 
 namespace NativeMeters.Nodes.Configuration.Meter;
 
-public class MeterManagementNode : SimpleComponentNode
+public class MeterManagementNode : HorizontalListNode
 {
+    internal const byte EditorNavigationIndex = 32;
     private const float MinimumListWidth = 180.0f;
     private const float MaximumListWidth = 240.0f;
     private const float SeparatorWidth = 4.0f;
-    private const float LayoutSpacing = 4.0f;
-    private const float SearchHeight = 28.0f;
-    private const float ButtonHeight = 26.0f;
-    private const float RowSpacing = 8.0f;
 
-    private readonly HorizontalListNode layoutContainer;
     private readonly VerticalListNode selectionColumn;
-    private readonly TextInputNode searchInputNode;
     private readonly ListNode<MeterSettings, MeterListItemNode> selectionListNode;
-    private readonly HorizontalFlexNode buttonRow;
     private readonly TextButtonNode addButtonNode;
     private readonly TextButtonNode removeButtonNode;
-    private readonly VerticalLineNode separatorNode;
     private readonly MeterConfigurationNode configNode;
-    private readonly AddMeterDialogAddon addMeterDialog;
     private readonly MeterImportConfirmationAddon importConfirmation;
-    private readonly List<MeterSettings> meterSettings;
 
     private MeterSettings? selectedMeter;
-    private string currentSearch = string.Empty;
+
+    internal ScrollingNode<VerticalListNode>? EditorScroll => selectedMeter == null ? null : configNode.EditorScroll;
+
+    protected override IEnumerable<INavigationTarget> GetNavigationTargets(NavigationEdge edge)
+        => ((INavigationChildren)selectionColumn).GetNavigationTargets(edge);
+
+    protected override void OnNavigationUpdate() => ApplyNavigation();
 
     public int TabBarNavIndex
     {
@@ -49,135 +46,51 @@ public class MeterManagementNode : SimpleComponentNode
             field = value;
             ApplyNavigation();
         }
-    } = 3;
+    } = 4;
 
     internal MeterManagementNode(AddMeterDialogAddon addMeterDialog, MeterImportConfirmationAddon importConfirmation)
     {
-        meterSettings = System.Config.Meters.ToList();
-        SortMeters();
-
-        this.addMeterDialog = addMeterDialog;
         this.importConfirmation = importConfirmation;
         addMeterDialog.OnMeterCreated = AddMeter;
 
-        searchInputNode = new TextInputNode
-        {
-            Height = SearchHeight,
-            PlaceholderString = Loc.Get("CommonSearch"),
-            OnInputReceived = OnSearchInputReceived,
-            NavIndex = 6,
-            NavDown = 7,
-            NavUp = TabBarNavIndex,
-            NavRight = 150,
-        };
+        var builder = new NodeBuilder<VerticalListNode>();
+        builder
+            .TextButton(Loc.Get("CommonAdd"), addMeterDialog.Open, out addButtonNode)
+            .TextButton(Loc.Get("CommonRemove"), OnRemoveSelectedMeter, out removeButtonNode,
+                button => button.IsEnabled = false)
+            .Separator()
+            .List(GetSortedMeters(), SelectMeter, out selectionListNode, list =>
+            {
+                list.ItemSpacing = 2.0f;
+                list.PlaceholderString = Loc.Get("MeterNoneFound");
+            });
+        selectionColumn = builder.Build();
+        selectionColumn.ItemSpacing = 6.0f;
+        selectionColumn.LayoutFill = LayoutFill.Disabled;
 
-        selectionListNode = new ListNode<MeterSettings, MeterListItemNode>
-        {
-            AllowMultipleSelection = false,
-            ItemSpacing = 2.0f,
-            OptionsList = meterSettings,
-            OnItemSelected = SelectMeter,
-            NavIndex = 7,
-            NavUp = 6,
-            NavDown = 100,
-            NavRight = 150,
-        };
-        selectionListNode.NoResultsTextNode.String = Loc.Get("MeterNoneFound");
-
-        buttonRow = new HorizontalFlexNode
-        {
-            Height = ButtonHeight,
-            AlignmentFlags = FlexFlags.FitHeight | FlexFlags.FitWidth,
-            ItemSpacing = 6.0f,
-            InitialNodes =
-            [
-                addButtonNode = new TextButtonNode
-                {
-                    String = Loc.Get("CommonAdd"),
-                    OnClick = () => addMeterDialog.Open(),
-                    NavIndex = 100,
-                    NavUp = 7,
-                    NavDown = TabBarNavIndex,
-                    NavRight = 101,
-                },
-                removeButtonNode = new TextButtonNode
-                {
-                    String = Loc.Get("CommonRemove"),
-                    OnClick = OnRemoveSelectedMeter,
-                    IsEnabled = false,
-                    NavIndex = 101,
-                    NavUp = 7,
-                    NavDown = TabBarNavIndex,
-                    NavLeft = 100,
-                    NavRight = 150,
-                },
-            ],
-        };
-
-        selectionColumn = new VerticalListNode
-        {
-            FitWidth = true,
-            InitialNodes =
-            [
-                searchInputNode,
-                new ResNode { Height = RowSpacing },
-                selectionListNode,
-                new ResNode { Height = RowSpacing },
-                buttonRow,
-            ],
-        };
-
-        separatorNode = new VerticalLineNode { Width = SeparatorWidth };
         configNode = new MeterConfigurationNode(importConfirmation, UpdateMeterLabel);
-
-        layoutContainer = new HorizontalListNode
-        {
-            FitHeight = true,
-            ItemSpacing = LayoutSpacing,
-            InitialNodes =
-            [
-                selectionColumn,
-                separatorNode,
-                configNode,
-            ],
-        };
-        layoutContainer.AttachNode(this);
-
-        ApplyNavigation();
+        LayoutFill = LayoutFill.Vertical;
+        FitHeight = true;
+        ItemSpacing = 4.0f;
+        AddNode([selectionColumn, new VerticalLineNode { Width = SeparatorWidth }, configNode]);
     }
 
-    public void RecalculateLayout()
-        => OnSizeChanged();
-
-    protected override void OnSizeChanged()
+    public override void UpdateLayout()
     {
-        base.OnSizeChanged();
+        using var visibility = new LayoutVisibilityScope(this);
+        var available = Math.Max(0, Width - SeparatorWidth - 2 * ItemSpacing);
+        var listWidth = Math.Clamp(Width * 0.35f, MinimumListWidth, MaximumListWidth);
+        ConfigurationLayout.SetWidth(selectionColumn, Math.Min(listWidth, available));
 
-        layoutContainer.Size = Size;
-
-        var maxListWidth = Math.Max(0.0f, Width - SeparatorWidth - LayoutSpacing * 2.0f);
-        var listWidth = Math.Min(MaximumListWidth, Math.Max(MinimumListWidth, Width * 0.35f));
-        listWidth = Math.Min(listWidth, maxListWidth);
-
-        selectionColumn.Size = new Vector2(listWidth, Height);
-        searchInputNode.Width = listWidth;
-        buttonRow.Width = listWidth;
-
-        selectionListNode.Size = new Vector2(listWidth, Math.Max(0.0f, Height - SearchHeight - ButtonHeight - RowSpacing * 2.0f));
-
-        separatorNode.Height = Height;
-
-        var configX = listWidth + SeparatorWidth + LayoutSpacing * 2.0f;
-        configNode.Size = new Vector2(Math.Max(0.0f, Width - configX), Height);
-
-        layoutContainer.RecalculateLayout();
-        ApplyNavigation();
+        base.UpdateLayout();
+        SyncSelection();
     }
 
-    private void OnSearchInputReceived(ReadOnlySeString searchString)
+    private static List<MeterSettings> GetSortedMeters()
     {
-        currentSearch = searchString.ToString();
-        RefreshMeterList(clearSelection: true);
+        var meters = System.Config.Meters.ToList();
+        meters.Sort(MeterListItemNode.Compare);
+        return meters;
     }
 
     private void SelectMeter(MeterSettings? meter)
@@ -192,12 +105,18 @@ public class MeterManagementNode : SimpleComponentNode
         removeButtonNode.IsEnabled = meter is not null;
         configNode.SelectEntry(meter);
 
-        selectionListNode.ClearSelection();
-        if (meter is not null && selectionListNode.OptionsList.Contains(meter))
-        {
-            selectionListNode.SelectedItems.Add(meter);
-            selectionListNode.Update();
-        }
+        SyncSelection();
+        ApplyNavigation();
+    }
+
+    private void SyncSelection()
+    {
+        var selection = selectionListNode.SelectedOptions;
+        if (ReferenceEquals(selection.FirstOrDefault(), selectedMeter)) return;
+
+        selection.Clear();
+        if (selectedMeter is not null) selection.Add(selectedMeter);
+        selectionListNode.Update();
     }
 
     private void AddMeter(MeterSettings newMeter)
@@ -213,12 +132,7 @@ public class MeterManagementNode : SimpleComponentNode
         System.Config.Meters.Add(newMeter);
         ConfigRepository.Save(System.Config);
 
-        meterSettings.Add(newMeter);
-        SortMeters();
-
-        currentSearch = string.Empty;
-        searchInputNode.String = string.Empty;
-        RefreshMeterList(clearSelection: false);
+        selectionListNode.Options = GetSortedMeters();
         SelectMeter(newMeter);
 
         System.OverlayManager.Setup();
@@ -226,51 +140,41 @@ public class MeterManagementNode : SimpleComponentNode
 
     private void OnRemoveSelectedMeter()
     {
-        if (selectedMeter is not null)
-        {
-            OnRemoveMeter(selectedMeter);
-        }
-    }
+        if (selectedMeter is null) return;
 
-    private void OnRemoveMeter(MeterSettings meter)
-    {
-        System.Config.Meters.Remove(meter);
+        var options = selectionListNode.Options;
+        var index = options.IndexOf(selectedMeter);
+        var neighbor = options.ElementAtOrDefault(index + 1) ?? options.ElementAtOrDefault(index - 1);
+        var scroll = selectionListNode.ScrollBarNode.ScrollPosition;
+
+        System.Config.Meters.Remove(selectedMeter);
         ConfigRepository.Save(System.Config);
-        meterSettings.Remove(meter);
 
-        if (ReferenceEquals(selectedMeter, meter))
-        {
-            SelectMeter(null);
-        }
-
-        RefreshMeterList(clearSelection: false);
+        var meters = GetSortedMeters();
+        selectionListNode.Options = meters;
+        var nextIndex = neighbor is null ? 0 : Math.Max(0, meters.IndexOf(neighbor));
+        SelectMeter(meters.ElementAtOrDefault(nextIndex));
+        RestoreListScroll(scroll, nextIndex);
         System.OverlayManager.Setup();
     }
 
-    private void RefreshMeterList(bool clearSelection)
+    private void RestoreListScroll(float position, int index)
     {
-        var filteredMeters = string.IsNullOrWhiteSpace(currentSearch)
-            ? meterSettings.ToList()
-            : meterSettings
-                .Where(settings => MeterListItemNode.GetLabel(settings).Contains(currentSearch, StringComparison.OrdinalIgnoreCase))
-                .ToList();
+        var visible = selectionListNode.OptionNodes.Count;
+        var options = selectionListNode.Options;
+        if (visible == 0 || options.Count <= visible) return;
 
-        selectionListNode.OptionsList = filteredMeters;
-        selectionListNode.ResetScroll();
+        var stride = MeterListItemNode.ItemHeight + selectionListNode.ItemSpacing;
+        var first = Math.Clamp((int)(position / stride), Math.Max(0, index - visible + 1),
+            Math.Min(index, options.Count - visible));
+        if (first == 0) return;
 
-        if (clearSelection || selectedMeter is null || !filteredMeters.Contains(selectedMeter))
+        var scrollBar = selectionListNode.ScrollBarNode;
+        scrollBar.ScrollPosition = first * stride;
+        if (!ReferenceEquals(selectionListNode.OptionNodes[0].ItemData, options[first]))
         {
-            SelectMeter(null);
+            scrollBar.OnScrollChanged?.Invoke((int)scrollBar.ScrollPosition);
         }
-        else
-        {
-            SelectMeter(selectedMeter);
-        }
-    }
-
-    private void SortMeters()
-    {
-        meterSettings.Sort(MeterListItemNode.Compare);
     }
 
     private void UpdateMeterLabel(MeterSettings meter)
@@ -279,38 +183,43 @@ public class MeterManagementNode : SimpleComponentNode
         {
             if (!ReferenceEquals(node.ItemData, meter)) continue;
 
-            node.ItemData = null;
-            node.ItemData = meter;
+            node.Refresh();
         }
     }
 
     private void ApplyNavigation()
     {
-        if (searchInputNode is null || selectionListNode is null || addButtonNode is null || removeButtonNode is null)
+        var editor = (byte)(selectedMeter is null ? 0 : EditorNavigationIndex);
+        addButtonNode.NavIndex = 7;
+        addButtonNode.NavUp = (byte)TabBarNavIndex;
+        addButtonNode.NavRight = editor;
+        removeButtonNode.NavIndex = 8;
+        removeButtonNode.NavUp = addButtonNode.NavIndex;
+        removeButtonNode.NavRight = editor;
+
+        INavigationTarget previous = addButtonNode;
+        if (selectedMeter is not null)
         {
-            return;
+            addButtonNode.NavDown = removeButtonNode.NavIndex;
+            previous = removeButtonNode;
         }
 
-        searchInputNode.NavIndex = 6;
-        searchInputNode.NavUp = TabBarNavIndex;
-        searchInputNode.NavDown = 7;
-        searchInputNode.NavRight = 150;
+        var index = 0;
+        foreach (var row in ((INavigationChildren)selectionListNode).GetNavigationTargets(NavigationEdge.Left))
+        {
+            if (index >= selectionListNode.Options.Count)
+            {
+                row.NavIndex = 0;
+                continue;
+            }
 
-        selectionListNode.NavIndex = 7;
-        selectionListNode.NavUp = 6;
-        selectionListNode.NavDown = 100;
-        selectionListNode.NavRight = 150;
-
-        addButtonNode.NavIndex = 100;
-        addButtonNode.NavUp = 7;
-        addButtonNode.NavDown = TabBarNavIndex;
-        addButtonNode.NavRight = 101;
-
-        removeButtonNode.NavIndex = 101;
-        removeButtonNode.NavUp = 7;
-        removeButtonNode.NavDown = TabBarNavIndex;
-        removeButtonNode.NavLeft = 100;
-        removeButtonNode.NavRight = 150;
+            row.NavIndex = (byte)(9 + index++);
+            row.NavUp = previous.NavIndex;
+            row.NavRight = editor;
+            previous.NavDown = row.NavIndex;
+            previous = row;
+        }
+        previous.NavDown = (byte)TabBarNavIndex;
     }
 
     private static unsafe void ClampMeterToScreen(MeterSettings meter)
