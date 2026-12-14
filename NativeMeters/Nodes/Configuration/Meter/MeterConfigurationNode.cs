@@ -1,5 +1,7 @@
 using System;
 using KamiToolKit.Controls.ConfigurationNodes;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.Core.Layout;
 using KamiToolKit.UI.Nodes.Components;
 using KamiToolKit.UI.Nodes.Layout;
 using NativeMeters.Configuration;
@@ -7,9 +9,11 @@ using NativeMeters.Localization;
 
 namespace NativeMeters.Nodes.Configuration.Meter;
 
-public class MeterConfigurationNode : EntryConfigurationNode<MeterSettings>
+public class MeterConfigurationNode : EntryConfigurationNode<MeterSettings>, ILayoutFiller
 {
     private readonly MeterDefinitionConfigurationNode activeNode;
+
+    public LayoutFill LayoutFill { get; set; } = LayoutFill.Horizontal;
 
     internal ScrollingNode<VerticalListNode> EditorScroll => activeNode.EditorScroll;
 

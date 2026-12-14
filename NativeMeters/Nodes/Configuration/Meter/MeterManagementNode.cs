@@ -6,8 +6,6 @@ using FFXIVClientStructs.FFXIV.Component.GUI;
 using KamiToolKit.Controls.Builders;
 using KamiToolKit.Core.Enums;
 using KamiToolKit.Core.Interfaces;
-using KamiToolKit.Core.Layout;
-using KamiToolKit.Core.Primitives;
 using KamiToolKit.UI.Nodes;
 using KamiToolKit.UI.Nodes.Components;
 using KamiToolKit.UI.Nodes.Layout;
@@ -17,33 +15,28 @@ using NativeMeters.Localization;
 
 namespace NativeMeters.Nodes.Configuration.Meter;
 
-public class MeterManagementNode : ResNode, ILayoutFiller, INavigationChildren, INavigationUpdatable
+public class MeterManagementNode : HorizontalListNode
 {
     internal const byte EditorNavigationIndex = 32;
     private const float MinimumListWidth = 180.0f;
     private const float MaximumListWidth = 240.0f;
     private const float SeparatorWidth = 4.0f;
-    private const float LayoutSpacing = 4.0f;
 
     private readonly VerticalListNode selectionColumn;
     private readonly ListNode<MeterSettings, MeterListItemNode> selectionListNode;
     private readonly TextButtonNode addButtonNode;
     private readonly TextButtonNode removeButtonNode;
-    private readonly VerticalLineNode separatorNode;
     private readonly MeterConfigurationNode configNode;
     private readonly MeterImportConfirmationAddon importConfirmation;
 
     private MeterSettings? selectedMeter;
 
-    public LayoutFill LayoutFill { get; set; } = LayoutFill.Vertical;
-    public IEnumerable<NodeBase> NavigationChildren => [selectionColumn, configNode];
-
     internal ScrollingNode<VerticalListNode>? EditorScroll => selectedMeter == null ? null : configNode.EditorScroll;
 
-    IEnumerable<INavigationTarget> INavigationChildren.GetNavigationTargets(NavigationEdge edge)
+    protected override IEnumerable<INavigationTarget> GetNavigationTargets(NavigationEdge edge)
         => ((INavigationChildren)selectionColumn).GetNavigationTargets(edge);
 
-    void INavigationUpdatable.UpdateNavigation() => ApplyNavigation();
+    protected override void OnNavigationUpdate() => ApplyNavigation();
 
     public int TabBarNavIndex
     {
@@ -73,39 +66,24 @@ public class MeterManagementNode : ResNode, ILayoutFiller, INavigationChildren, 
             });
         selectionColumn = builder.Build();
         selectionColumn.ItemSpacing = 6.0f;
-        selectionColumn.AttachNode(this);
+        selectionColumn.LayoutFill = LayoutFill.Disabled;
 
-        separatorNode = new VerticalLineNode { Width = SeparatorWidth };
-        separatorNode.AttachNode(this);
         configNode = new MeterConfigurationNode(importConfirmation, UpdateMeterLabel);
-        configNode.AttachNode(this);
-
-        ApplyNavigation();
+        LayoutFill = LayoutFill.Vertical;
+        FitHeight = true;
+        ItemSpacing = 4.0f;
+        AddNode([selectionColumn, new VerticalLineNode { Width = SeparatorWidth }, configNode]);
     }
 
-    public void UpdateLayout()
-        => OnSizeChanged();
-
-    protected override void OnSizeChanged()
+    public override void UpdateLayout()
     {
-        base.OnSizeChanged();
+        using var visibility = new LayoutVisibilityScope(this);
+        var available = Math.Max(0, Width - SeparatorWidth - 2 * ItemSpacing);
+        var listWidth = Math.Clamp(Width * 0.35f, MinimumListWidth, MaximumListWidth);
+        ConfigurationLayout.SetWidth(selectionColumn, Math.Min(listWidth, available));
 
-        var maxListWidth = Math.Max(0.0f, Width - SeparatorWidth - LayoutSpacing * 2.0f);
-        var listWidth = Math.Min(MaximumListWidth, Math.Max(MinimumListWidth, Width * 0.35f));
-        listWidth = Math.Min(listWidth, maxListWidth);
-
-        selectionColumn.Size = new Vector2(listWidth, Height);
-        selectionColumn.UpdateLayout();
-
-        separatorNode.X = listWidth + LayoutSpacing;
-        separatorNode.Height = Height;
-
-        var configX = listWidth + SeparatorWidth + LayoutSpacing * 2.0f;
-        configNode.X = configX;
-        configNode.Size = new Vector2(Math.Max(0.0f, Width - configX), Height);
-
+        base.UpdateLayout();
         SyncSelection();
-        ApplyNavigation();
     }
 
     private static List<MeterSettings> GetSortedMeters()

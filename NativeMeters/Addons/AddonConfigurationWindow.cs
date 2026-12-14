@@ -80,30 +80,6 @@ public class AddonConfigurationWindow : NativeAddon
         if (!isLanguageReopen) System.OverlayManager?.CancelPlacement();
 
         this.SetLocalizedTitle("WindowConfiguration");
-        var tabs = new TabbedContentNode { Size = ContentSize };
-        var builder = new TabbedContentBuilder(tabs);
-        var navigation = new ConfigurationController(tabs);
-        controller = navigation;
-        const float gap = 16;
-        AddPage("TabGeneral", () => general = new GeneralScrollingAreaNode(ChangeLanguage));
-        AddPage("TabConnection", () => new ConnectionScrollingAreaNode());
-        AddPage("TabPartyList", () => new PartyListScrollingAreaNode());
-        MeterManagementNode meters = null!;
-        builder.AddTab(Loc.Get("TabMeters"), page =>
-        {
-            meters = new MeterManagementNode(addMeterDialog, meterImportConfirmation)
-            {
-                Size = page.Build().Size - new Vector2(0, gap),
-            };
-            page.Spacer(gap).AddNode(meters);
-        }, onTabChanged: () =>
-        {
-            meters.UpdateLayout();
-            navigation.ShowMeters(meters);
-        });
-        AddPage("TabColors", () => new ColorConfigurationNode());
-        AddPage("TabVisibility", () => new VisibilityScrollingAreaNode());
-
         const float headerY = 7;
         var headerHeight = ContentStartPosition.Y - headerY;
         var window = new NodeBuilder<WindowLayout>();
@@ -119,9 +95,11 @@ public class AddonConfigurationWindow : NativeAddon
                     row.Height = headerHeight;
                     row.Alignment = HorizontalListAnchor.Right;
                 })
-            .AddNode(tabs);
+            .TabbedContent(BuildTabs, out var tabs);
+
         layout.AttachNode(this);
-        navigation.ShowPage(general);
+        controller = new ConfigurationController(tabs);
+        controller.ShowPage(general);
         base.OnSetup(addon, atkValueSpan);
 
         if (isLanguageReopen)
@@ -132,6 +110,26 @@ public class AddonConfigurationWindow : NativeAddon
         }
 
         addon->UldManager.SetupTextRecursive();
+    }
+
+    private void BuildTabs(TabbedContentBuilder builder)
+    {
+        const float gap = 16;
+        AddPage("TabGeneral", () => general = new GeneralScrollingAreaNode(ChangeLanguage));
+        AddPage("TabConnection", () => new ConnectionScrollingAreaNode());
+        AddPage("TabPartyList", () => new PartyListScrollingAreaNode());
+        MeterManagementNode meters = null!;
+        builder.AddTab(Loc.Get("TabMeters"), page =>
+        {
+            meters = new MeterManagementNode(addMeterDialog, meterImportConfirmation);
+            page.Spacer(gap).AddNode(meters);
+        }, onTabChanged: () =>
+        {
+            meters.UpdateLayout();
+            controller?.ShowMeters(meters);
+        });
+        AddPage("TabColors", () => new ColorConfigurationNode());
+        AddPage("TabVisibility", () => new VisibilityScrollingAreaNode());
 
         void AddPage(string key, Func<ScrollingNode<VerticalListNode>> create)
         {
@@ -140,14 +138,12 @@ public class AddonConfigurationWindow : NativeAddon
             {
                 area = create();
                 area.LayoutFill = LayoutFill.Vertical;
-                page.Build().Width = tabs.Width;
-                area.Width = tabs.Width;
                 page.Spacer(gap).AddNode(area);
             }, onTabChanged: () =>
             {
                 meterImportConfirmation.Cancel();
                 area.UpdateLayout();
-                navigation.ShowPage(area);
+                controller?.ShowPage(area);
             });
         }
     }

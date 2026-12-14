@@ -1,16 +1,14 @@
-# Unreleased
+# 1.1.0.2
 
 - Reworked the config, setup wizard and Detailed Breakdown.
 - Moved Preview to the top of the config window. Closing the preview window turns it off.
-- Added Live, Static and Moving options for each meter and the Party List.
-- Added an optional Party List button. You can change its action, icon, position and opacity.
+- Added Live, Static and Moving preview options for each meter and the Party List.
+- Added an optional Party List button.
 - Added an option to open the context menu by clicking the Party List meter text.
 - Visibility settings now also apply to the Party List meter.
-- Added L1/R1 to switch config tabs. Scrolling now follows controller focus.
-- Removing a meter now selects the next or previous meter.
+- Improved controller navigability in the configuration.
 - Fixed closing the color picker with X sometimes keeping the preview color.
-- Hid some settings when using the Internal Parser.
-- Replaced Debug Mode with parser capture controls under General > Troubleshooting.
+- Replaced Debug Mode with a Troubleshooting section.
 
 # 1.1.0.1
 

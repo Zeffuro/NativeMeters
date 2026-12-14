@@ -29,10 +29,8 @@ public sealed class ComponentBasicsPanel : VerticalListNode
     private TextInputNode source = null!;
     private DropdownRow<string> barStat = null!;
     private DropdownRow<JobIconType> jobIconType = null!;
-    private ConfigurationRowNode actionRow = null!;
-    private DropDownNode<MeterButtonAction> buttonAction = null!;
-    private ConfigurationRowNode assetRow = null!;
-    private DropDownNode<MeterAsset> asset = null!;
+    private DropdownRow<MeterButtonAction> buttonAction = null!;
+    private DropdownRow<MeterAsset> asset = null!;
     private ConfigurationRowNode iconRow = null!;
     private NumericInputNode iconId = null!;
     private NumericInputNode positionX = null!;
@@ -94,21 +92,17 @@ public sealed class ComponentBasicsPanel : VerticalListNode
             changed();
         });
 
-        var action = Row("ComponentButtonAction");
-        action.Combo<MeterButtonAction>([.. Enum.GetValues<MeterButtonAction>()], value =>
+        panel.buttonAction = DropdownRow.Component<MeterButtonAction>("ComponentButtonAction", value =>
         {
             panel.settings?.ButtonAction = value;
             changed();
-        }, value => Loc.EnumLabel(value), out panel.buttonAction, node => node.LayoutFill = LayoutFill.Disabled);
-        panel.actionRow = action.Build();
+        }, arrows: false);
 
-        var asset = Row("ComponentAsset");
-        asset.Combo<MeterAsset>([.. Enum.GetValues<MeterAsset>()], value =>
+        panel.asset = DropdownRow.Component<MeterAsset>("ComponentAsset", value =>
         {
             panel.settings?.Asset = value;
             changed();
-        }, value => Loc.EnumLabel(value), out panel.asset, node => node.LayoutFill = LayoutFill.Disabled);
-        panel.assetRow = asset.Build();
+        }, arrows: false);
 
         var icon = Row("ComponentIconId");
         icon.InputInt(0, 0, int.MaxValue, value =>
@@ -131,8 +125,8 @@ public sealed class ComponentBasicsPanel : VerticalListNode
             .AddNode(panel.sourceRow)
             .AddNode(panel.barStat)
             .AddNode(panel.jobIconType)
-            .AddNode(panel.actionRow)
-            .AddNode(panel.assetRow)
+            .AddNode(panel.buttonAction)
+            .AddNode(panel.asset)
             .AddNode(panel.iconRow)
             .RatioSplit([0.5f, 0.5f], out var position, split => split.ShowSeparators = false,
             left => panel.positionX = Number(left, "ComponentPositionX", -100, 1000, value =>
@@ -195,11 +189,9 @@ public sealed class ComponentBasicsPanel : VerticalListNode
             sourceRow.IsVisible = value && settings.Type == MeterComponentType.Text;
             barStat.IsVisible = value && settings.Type == MeterComponentType.ProgressBar;
             jobIconType.IsVisible = value && settings.Type == MeterComponentType.JobIcon;
-            actionRow.IsVisible = value && settings.Type == MeterComponentType.MenuButton;
-            assetRow.IsVisible = value && settings.Type == MeterComponentType.Asset;
+            buttonAction.IsVisible = value && settings.Type == MeterComponentType.MenuButton;
+            asset.IsVisible = value && settings.Type == MeterComponentType.Asset;
             iconRow.IsVisible = value && settings.Type == MeterComponentType.Icon;
-            if (!actionRow.IsVisible) buttonAction.Collapse(false);
-            if (!assetRow.IsVisible) asset.Collapse(false);
         }
     }
 

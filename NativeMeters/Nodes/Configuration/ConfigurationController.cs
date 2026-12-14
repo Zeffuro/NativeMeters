@@ -12,6 +12,8 @@ namespace NativeMeters.Nodes.Configuration;
 
 internal sealed class ConfigurationController(TabbedContentNode tabs)
 {
+    private readonly TabBarRadioButtonNode[] buttons = tabs.GetNodes<TabBarNode>().Single()
+        .NavigationChildren.OfType<TabBarRadioButtonNode>().ToArray();
     private ScrollingNode<VerticalListNode>? page;
     private MeterManagementNode? meters;
     private nint lastFocus;
@@ -74,8 +76,6 @@ internal sealed class ConfigurationController(TabbedContentNode tabs)
 
     private unsafe void SwitchTab(AtkUnitBase* addon, int step)
     {
-        var bar = (TabBarNode)tabs.Nodes[0];
-        var buttons = bar.NavigationChildren.Cast<TabBarRadioButtonNode>().ToArray();
         var index = Array.FindIndex(buttons, button => button.IsSelected);
         if (index < 0) return;
 

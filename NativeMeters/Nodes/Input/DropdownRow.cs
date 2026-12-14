@@ -24,9 +24,9 @@ internal static class DropdownRow
         => DropdownRow<T>.Build(Loc.Get(key), options ?? [.. Enum.GetValues<T>()], select,
             value => Loc.EnumLabel(value), labelWidth, arrows, maxWidth);
 
-    internal static DropdownRow<T> Component<T>(string key, Action<T> select, List<T>? options = null)
+    internal static DropdownRow<T> Component<T>(string key, Action<T> select, List<T>? options = null, bool arrows = true)
         where T : struct, Enum
-        => ForEnum(key, select, options, ConfigurationLayout.ComponentLabelWidth, maxWidth: float.PositiveInfinity);
+        => ForEnum(key, select, options, ConfigurationLayout.ComponentLabelWidth, arrows, float.PositiveInfinity);
 
     internal static DropdownRow<string> Stat(string key, Action<string> select,
         float labelWidth = ConfigurationLayout.StandardLabelWidth, float maxWidth = 360)
@@ -34,7 +34,69 @@ internal static class DropdownRow
             Loc.StatLabel, labelWidth, maxWidth: maxWidth);
 }
 
-internal sealed class DropdownRow<T> : HorizontalListNode
+internal abstract class ChoiceRow<T> : HorizontalListNode
+{
+    protected CircleButtonNode? previous;
+    protected CircleButtonNode? next;
+    protected DropDownNode<T> dropdown = null!;
+
+    internal bool IsEnabled
+    {
+        get => dropdown.IsEnabled;
+        set
+        {
+            if (dropdown.IsEnabled == value) return;
+            if (!value) Collapse();
+            dropdown.IsEnabled = value;
+            if (previous != null && next != null) previous.IsEnabled = next.IsEnabled = value;
+            Alpha = value ? 1 : 0.45f;
+        }
+    }
+
+    public override bool IsVisible
+    {
+        get => base.IsVisible;
+        set
+        {
+            base.IsVisible = value;
+            if (!value && dropdown != null) Collapse();
+        }
+    }
+
+    internal void Collapse() => dropdown.Collapse(playSoundEffect: false);
+
+    protected void AddArrow(NodeBuilder builder, CircleButtonIcon icon, float size, string tooltip)
+    {
+        if (icon == CircleButtonIcon.LeftArrow)
+            builder.CircleButton(icon, () => Step(-1), out previous, Configure);
+        else
+            builder.CircleButton(icon, () => Step(1), out next, Configure);
+
+        void Configure(ICircleButtonNode button)
+        {
+            button.Size = new Vector2(size);
+            button.Y = (Height - size) / 2;
+            button.TextTooltip = tooltip;
+        }
+    }
+
+    private void Step(int direction)
+    {
+        if (!IsEnabled || !IsVisible || previous is not { IsVisible: true } || next is not { IsVisible: true }) return;
+
+        Collapse();
+        var options = dropdown.Options;
+        if (options.Count < 2) return;
+        var index = dropdown.SelectedOption is { } selected ? options.IndexOf(selected) : -1;
+        if (index < 0) index = direction > 0 ? options.Count - 1 : 0;
+
+        var option = options[(index + direction + options.Count) % options.Count];
+        dropdown.SelectedOption = option;
+        dropdown.OnOptionSelected?.Invoke(option);
+    }
+}
+
+internal sealed class DropdownRow<T> : ChoiceRow<T>
 {
     private const float ArrowSize = 18;
     private const float Gap = 4;
@@ -45,9 +107,6 @@ internal sealed class DropdownRow<T> : HorizontalListNode
     private float maxWidth;
     private bool showArrows;
     private LabelTextNode label = null!;
-    private CircleButtonNode? previous;
-    private CircleButtonNode? next;
-    private DropDownNode<T> dropdown = null!;
 
     internal static DropdownRow<T> Build(string title, List<T> options, Action<T> select,
         Func<T, string> optionLabel, float labelWidth, bool arrows = true, float maxWidth = 360)
@@ -61,24 +120,15 @@ internal sealed class DropdownRow<T> : HorizontalListNode
         row.label = new LabelTextNode { String = title, Height = row.Height, TextFlags = TextFlags.Ellipsis };
         builder.AddNode(row.label);
         if (arrows)
-            builder.CircleButton(CircleButtonIcon.LeftArrow, () => row.Step(-1), out row.previous,
-                button => ConfigureArrow(button, "CommonPreviousOption"));
+            row.AddArrow(builder, CircleButtonIcon.LeftArrow, ArrowSize, Loc.Get("CommonPreviousOption"));
 
         builder.Combo(options, select, value => optionLabel(value), out row.dropdown,
             node => node.LayoutFill = LayoutFill.Disabled);
 
         if (arrows)
-            builder.CircleButton(CircleButtonIcon.RightArrow, () => row.Step(1), out row.next,
-                button => ConfigureArrow(button, "CommonNextOption"));
+            row.AddArrow(builder, CircleButtonIcon.RightArrow, ArrowSize, Loc.Get("CommonNextOption"));
 
         return row;
-
-        void ConfigureArrow(ICircleButtonNode button, string key)
-        {
-            button.Size = new Vector2(ArrowSize);
-            button.Y = (row.Height - ArrowSize) / 2;
-            button.TextTooltip = Loc.Get(key);
-        }
     }
 
     internal T? SelectedOption
@@ -101,19 +151,6 @@ internal sealed class DropdownRow<T> : HorizontalListNode
             ? [dropdown, previous!, next!]
             : base.GetNavigationTargets(edge);
 
-    internal bool IsEnabled
-    {
-        get => dropdown.IsEnabled;
-        set
-        {
-            if (dropdown.IsEnabled == value) return;
-            if (!value) dropdown.Collapse(playSoundEffect: false);
-            dropdown.IsEnabled = value;
-            if (previous != null && next != null) previous.IsEnabled = next.IsEnabled = value;
-            Alpha = value ? 1 : 0.45f;
-        }
-    }
-
     public override bool IsVisible
     {
         get => base.IsVisible;
@@ -121,7 +158,6 @@ internal sealed class DropdownRow<T> : HorizontalListNode
         {
             base.IsVisible = value;
             if (dropdown == null) return;
-            if (!value) dropdown.Collapse(playSoundEffect: false);
             label.IsVisible = dropdown.IsVisible = value;
             UpdateLayout();
         }
@@ -143,19 +179,5 @@ internal sealed class DropdownRow<T> : HorizontalListNode
         var arrowSpace = showArrows ? ArrowSize + Gap : 0;
         ConfigurationLayout.SetWidth(label, Math.Max(0, controlX - Gap - arrowSpace));
         ConfigurationLayout.SetWidth(dropdown, available - arrowSpace);
-    }
-
-    private void Step(int direction)
-    {
-        var options = dropdown.Options;
-        if (!IsEnabled || !IsVisible || !showArrows || options.Count < 2) return;
-
-        dropdown.Collapse(playSoundEffect: false);
-        var index = dropdown.SelectedOption is { } selected ? options.IndexOf(selected) : -1;
-        if (index < 0) index = direction > 0 ? options.Count - 1 : 0;
-
-        var option = options[(index + direction + options.Count) % options.Count];
-        dropdown.SelectedOption = option;
-        dropdown.OnOptionSelected?.Invoke(option);
     }
 }
